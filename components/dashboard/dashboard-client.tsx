@@ -40,13 +40,20 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
     }
   }, []);
 
+  const isServerDiscoveryRunning = data.system.activeRuns.some((r) => r.runType === "DISCOVERY");
+  const isServerDraftingRunning = data.system.activeRuns.some((r) => r.runType === "DRAFTING");
+  const isServerSendingRunning = data.system.activeRuns.some((r) => r.runType === "SENDING");
+  const hasAnyActiveRun =
+    data.system.activeRuns.length > 0 || scoutBusy || draftBusy || sendBusy;
+
   useEffect(() => {
-    if (!autoRefresh) return;
+    if (!autoRefresh && !hasAnyActiveRun) return;
+    const intervalMs = hasAnyActiveRun ? 3_000 : 15_000;
     const timer = setInterval(() => {
       void refresh();
-    }, 15_000);
+    }, intervalMs);
     return () => clearInterval(timer);
-  }, [autoRefresh, refresh]);
+  }, [autoRefresh, hasAnyActiveRun, refresh]);
 
   async function triggerDiscoveryNow() {
     setScoutBusy(true);
@@ -216,6 +223,20 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
               label={data.system.cvExists ? "CV PDF READY" : "CV PDF MISSING"}
               tone={data.system.cvExists ? "ok" : "danger"}
             />
+            {hasAnyActiveRun ? (
+              <span className="inline-flex items-center gap-1.5 rounded-md border border-brand bg-brand-soft px-2 py-0.5 text-xs font-medium text-brand">
+                <span className="h-2 w-2 animate-pulse rounded-full bg-brand" />
+                {data.system.activeRuns.length > 0
+                  ? `RUNNING: ${data.system.activeRuns.map((r) => `${r.runType} (${r.elapsedSec}s)`).join(", ")}`
+                  : scoutBusy
+                    ? "RUNNING: DISCOVERY"
+                    : draftBusy
+                      ? "RUNNING: DRAFTING"
+                      : "RUNNING: SENDING"}
+              </span>
+            ) : (
+              <StatusBadge label="IDLE" tone="muted" />
+            )}
           </div>
           <h1 className="mt-2 text-2xl font-semibold text-ink">{data.candidate.fullName}</h1>
           <p className="mt-0.5 text-sm text-ink-soft">{data.candidate.headline}</p>
@@ -224,27 +245,31 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            disabled={scoutBusy}
+            disabled={scoutBusy || isServerDiscoveryRunning}
             onClick={() => void triggerDiscoveryNow()}
             className="rounded-md bg-brand px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
           >
-            {scoutBusy ? "Scouting..." : "Run Scout Now"}
+            {scoutBusy || isServerDiscoveryRunning ? "Scouting..." : "Run Scout Now"}
           </button>
           <button
             type="button"
-            disabled={draftBusy}
+            disabled={draftBusy || isServerDraftingRunning}
             onClick={() => void triggerDraftingNow()}
             className="rounded-md border border-brand bg-brand-soft px-3 py-1.5 text-xs font-medium text-brand disabled:opacity-50"
           >
-            {draftBusy ? "Drafting..." : "Draft Pending"}
+            {draftBusy || isServerDraftingRunning ? "Drafting..." : "Draft Pending"}
           </button>
           <button
             type="button"
-            disabled={sendBusy}
+            disabled={sendBusy || isServerSendingRunning}
             onClick={() => void triggerSendNext()}
             className="rounded-md border border-rule bg-surface px-3 py-1.5 text-xs font-medium text-ink disabled:opacity-50"
           >
-            {sendBusy ? "Checking..." : data.system.dryRun ? "Test Send (Dry)" : "Send Next"}
+            {sendBusy || isServerSendingRunning
+              ? "Sending..."
+              : data.system.dryRun
+                ? "Test Send (Dry)"
+                : "Send Next"}
           </button>
           <button
             type="button"
@@ -264,6 +289,22 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
           </button>
         </div>
       </header>
+
+      {hasAnyActiveRun ? (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-md border border-brand bg-brand-soft px-4 py-2.5 text-xs text-ink">
+          <div className="flex items-center gap-2">
+            <span className="h-2 w-2 animate-pulse rounded-full bg-brand" />
+            <span className="font-medium">
+              {data.system.activeRuns.length > 0
+                ? `Active run in progress: ${data.system.activeRuns
+                    .map((r) => `#${r.id} ${r.runType} (${r.elapsedSec}s elapsed)`)
+                    .join(" · ")}`
+                : "Pipeline run in progress..."}
+            </span>
+          </div>
+          <span className="text-ink-soft">Auto-refreshing every 3s</span>
+        </div>
+      ) : null}
 
       {bannerMessage ? (
         <div className="mt-4 flex items-center justify-between rounded-md border border-rule bg-brand-soft px-4 py-2.5 text-xs text-ink">

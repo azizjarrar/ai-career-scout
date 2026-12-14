@@ -14,8 +14,16 @@ export async function getDashboardSnapshot() {
   const cvPath = resolveCvAbsolutePath(settings);
   const cvExists = existsSync(cvPath);
 
+  const fifteenMinAgo = new Date(Date.now() - 15 * 60_000);
+  // Clean up orphaned RUNNING logs from unexpected process restarts (> 15 min old).
+  await db.runLog.updateMany({
+    where: { status: "RUNNING", startedAt: { lt: fifteenMinAgo } },
+    data: { status: "FAILED", errorMessage: "Interrupted (process restarted)", finishedAt: new Date() },
+  });
+
   const [
     worker,
+    activeRuns,
     emailsSentToday,
     searchCallsToday,
     totalJobs,
@@ -32,6 +40,10 @@ export async function getDashboardSnapshot() {
     searchQueries,
   ] = await Promise.all([
     getOrInitWorkerStatus(),
+    db.runLog.findMany({
+      where: { status: "RUNNING" },
+      orderBy: { startedAt: "desc" },
+    }),
     countEmailsSentToday(),
     countSearchCallsToday(),
     db.job.count(),
@@ -103,6 +115,12 @@ export async function getDashboardSnapshot() {
       workerOnline,
       workerHeartbeatAgeSec: heartbeatAgeSec,
       workerPaused: worker.isPaused,
+      activeRuns: activeRuns.map((r) => ({
+        id: r.id,
+        runType: r.runType,
+        startedAt: r.startedAt.toISOString(),
+        elapsedSec: Math.max(0, Math.floor((Date.now() - r.startedAt.getTime()) / 1000)),
+      })),
       nextAllowedSendAt: worker.nextAllowedSendAt?.toISOString() ?? null,
       lastDiscoveryAt: worker.lastDiscoveryAt?.toISOString() ?? null,
       lastDraftingAt: worker.lastDraftingAt?.toISOString() ?? null,
