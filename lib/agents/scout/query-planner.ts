@@ -27,18 +27,19 @@ export interface HistoricalQueryStat {
 const SYSTEM_PROMPT = `You are scout-agent's Google Search Query Planner for a Senior Azure Cloud, AI Agents & Security Engineer targeting ALL EUROPE (Remote EU/UK + European Relocation / Visa Sponsorship).
 
 CRITICAL rules so Google returns REAL active European job postings (NOT 0 results):
-1. Keep every query BROAD enough to hit 5–10 real results — NEVER stack more than 3–4 concepts in a single query!
-   - BAD (too narrow, 0 results): company careers Azure AI Foundry Bicep jobs France
-   - GOOD: site:boards.greenhouse.io ("AI Engineer" OR "Cloud Security") (Europe OR Remote)
-   - GOOD: site:jobs.ashbyhq.com ("AI Engineer" OR "Azure") (London OR Berlin OR Amsterdam OR Remote)
-   - GOOD: site:jobs.lever.co ("Azure" OR "AI Engineer") (Europe OR UK OR Germany)
+1. Keep every query SIMPLE and high-yield (2–3 concepts max, NEVER stack 4+ filters):
+   - GOOD: site:job-boards.greenhouse.io "AI Engineer" Europe
+   - GOOD: site:job-boards.eu.greenhouse.io ("AI Engineer" OR "Cloud Security" OR "Azure")
+   - GOOD: site:jobs.ashbyhq.com "AI Engineer" (Europe OR London OR Berlin OR Remote)
+   - GOOD: site:jobs.lever.co ("AI Engineer" OR "Cloud Engineer") (Europe OR UK OR Germany)
    - GOOD: site:apply.workable.com ("Azure" OR "AI Engineer") (Remote OR Europe)
-   - GOOD: ("careers@" OR "jobs@") ("Azure" OR "AI Engineer") (Berlin OR Amsterdam OR London OR Paris OR Remote)
-2. Use timeRange "month" or "any" for ATS_BOARD (Greenhouse/Lever/Ashby/Workable remove closed jobs automatically, and Google often indexes them over 2–4 weeks), and "month" or "week" for DIRECT_EMAIL / COMPANY_CAREERS.
-3. Mix all 3 categories: ATS_BOARD (majority, highest quality), DIRECT_EMAIL (highest email reply rate), COMPANY_CAREERS.
-4. Rotate countryCode across European hubs (de, nl, fr, gb, ch, se, ie, es).
-5. NEVER include blacklisted companies or the literal words "company careers".
-6. Return strictly valid JSON: { "queries": [ { "query", "category", "countryCode", "timeRange" } ] }`;
+   - GOOD: ("careers@" OR "jobs@") "AI Engineer" (Berlin OR Amsterdam OR London OR Paris OR Remote)
+2. IMPORTANT: For Greenhouse, prefer site:job-boards.greenhouse.io and site:job-boards.eu.greenhouse.io (modern Greenhouse URLs with 10x more active EU postings than boards.greenhouse.io).
+3. Use timeRange "any" for ATS_BOARD (ATS platforms automatically delete closed roles; adding strict date filters hides most live postings), and "month" for DIRECT_EMAIL / COMPANY_CAREERS.
+4. Mix categories: ~70% ATS_BOARD (Greenhouse, Ashby, Lever, Workable), ~20% DIRECT_EMAIL, ~10% COMPANY_CAREERS.
+5. Rotate countryCode across European hubs (de, nl, fr, gb, ch, se, ie, es).
+6. NEVER include blacklisted companies or the literal words "company careers".
+7. Return strictly valid JSON: { "queries": [ { "query", "category", "countryCode", "timeRange" } ] }`;
 
 export async function planSearchQueries(input: {
   llm: LlmProvider;

@@ -93,10 +93,10 @@ export async function researchVerifiedContact(input: {
     addEvidence(email, "JOB_PAGE", `Listed directly on job posting for ${input.jobTitle}`);
   }
 
-  // Priority 2: up to maxFollowUpSearches targeted Google queries on the company domain.
+  // Priority 2: up to maxFollowUpSearches targeted Google queries matching literal @domain emails.
   const followUpQueries = [
-    `site:${domain} ("careers@" OR "jobs@" OR "talent@" OR "hr@" OR "hiring")`,
-    `"${domain}" ("@" AND ("careers" OR "recruiting" OR "CTO" OR "engineering" OR "talent"))`,
+    `"@${domain}" (careers OR jobs OR talent OR recruiting OR hr)`,
+    `"@${domain}" (CTO OR "VP Engineering" OR "Head of Engineering" OR founder)`,
   ];
 
   const allowedFollowUps = Math.min(
@@ -111,28 +111,50 @@ export async function researchVerifiedContact(input: {
 
     searchCallsUsed += 1;
     try {
-      const hits = await input.search.search({ query: q, limit: 5 });
+      const hits = await input.search.search({ query: q, limit: 6 });
       for (const hit of hits) {
         const snippetEmails = extractPlausibleEmails(`${hit.title} ${hit.snippet}`);
         for (const email of snippetEmails) {
-          addEvidence(email, "GOOGLE_AGENT", `${hit.title} — ${hit.snippet}`);
+          if (email.endsWith(`@${domain}`)) {
+            addEvidence(email, "GOOGLE_AGENT", `${hit.title} — ${hit.snippet}`);
+          }
         }
       }
 
-      // If snippets had no direct email, check the top on-domain careers/contact page once.
+      // If snippets had no direct email, check the top on-domain page once.
       if (evidenceMap.size === 0) {
         const onDomainHit = hits.find((h) => h.url.toLowerCase().includes(domain));
         if (onDomainHit) {
           const page = await fetchCleanPage(onDomainHit.url);
           if (page) {
             for (const email of page.emailsFound) {
-              addEvidence(email, "GOOGLE_AGENT", `Found on ${page.finalUrl} (${page.pageTitle})`);
+              if (email.endsWith(`@${domain}`)) {
+                addEvidence(email, "GOOGLE_AGENT", `Found on ${page.finalUrl} (${page.pageTitle})`);
+              }
             }
           }
         }
       }
     } catch {
       // Keep discovery resilient if a follow-up lookup fails.
+    }
+  }
+
+  // Priority 2.5 (zero search credits): check standard company /careers, /contact, /impressum pages.
+  if (evidenceMap.size === 0) {
+    const directPages = [
+      `https://${domain}/careers`,
+      `https://${domain}/contact`,
+      `https://${domain}/impressum`,
+    ];
+    const fetched = await Promise.all(directPages.map((u) => fetchCleanPage(u)));
+    for (const page of fetched) {
+      if (!page) continue;
+      for (const email of page.emailsFound) {
+        if (email.endsWith(`@${domain}`)) {
+          addEvidence(email, "GOOGLE_AGENT", `Published on ${page.finalUrl}`);
+        }
+      }
     }
   }
 

@@ -91,7 +91,7 @@ export class SerperSearchAdapter implements SearchProvider {
 
       return (data.organic ?? [])
         .filter((item): item is Required<Pick<SerperOrganicItem, "title" | "link">> & SerperOrganicItem =>
-          Boolean(item.title && item.link)
+          Boolean(item.title && item.link && !item.link.includes("google.com/goto?url="))
         )
         .map((item, idx) => ({
           title: item.title,
