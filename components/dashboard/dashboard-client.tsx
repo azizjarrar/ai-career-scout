@@ -140,6 +140,29 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
     }
   }
 
+  async function handleRegenerate(emailId: number) {
+    setBusyEmailId(emailId);
+    setBannerMessage("Re-running writer-agent <-> critic-agent for a cleaner draft...");
+    try {
+      const res = await fetch(`/api/emails/${emailId}/regenerate`, { method: "POST" });
+      const payload = (await res.json()) as {
+        error?: string;
+        finalScore?: number;
+        estimatedCostUsd?: number;
+      };
+      if (!res.ok) {
+        setBannerMessage(`Rewrite error: ${payload.error ?? "Failed"}`);
+      } else {
+        setBannerMessage(
+          `Rewritten cleanly (Critic score ${payload.finalScore ?? 0}/10, $${(payload.estimatedCostUsd ?? 0).toFixed(4)})`
+        );
+      }
+      await refresh();
+    } finally {
+      setBusyEmailId(null);
+    }
+  }
+
   async function togglePause() {
     setPauseBusy(true);
     try {
@@ -323,6 +346,7 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
             busyId={busyEmailId}
             onDecision={handleEmailDecision}
             onSaveEdit={handleSaveEdit}
+            onRegenerate={handleRegenerate}
           />
         ) : null}
 

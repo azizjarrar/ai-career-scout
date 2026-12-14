@@ -11,6 +11,7 @@ interface ApprovalQueuePanelProps {
   busyId: number | null;
   onDecision: (emailId: number, action: "approve" | "skip" | "blacklist" | "toggle_ai_ps") => void;
   onSaveEdit: (emailId: number, subject: string, body: string) => Promise<void>;
+  onRegenerate: (emailId: number) => Promise<void>;
 }
 
 export function ApprovalQueuePanel({
@@ -19,6 +20,7 @@ export function ApprovalQueuePanel({
   busyId,
   onDecision,
   onSaveEdit,
+  onRegenerate,
 }: ApprovalQueuePanelProps) {
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editSubject, setEditSubject] = useState("");
@@ -101,6 +103,14 @@ export function ApprovalQueuePanel({
                   className="rounded-md border border-rule bg-surface px-3 py-1.5 text-xs font-medium text-ink disabled:opacity-50"
                 >
                   {isEditing ? "Cancel" : "Edit"}
+                </button>
+                <button
+                  type="button"
+                  disabled={isBusy}
+                  onClick={() => void onRegenerate(email.id)}
+                  className="rounded-md border border-brand bg-brand-soft px-3 py-1.5 text-xs font-medium text-brand disabled:opacity-50"
+                >
+                  {isBusy ? "Rewriting..." : "Rewrite"}
                 </button>
                 <button
                   type="button"
