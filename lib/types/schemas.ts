@@ -9,6 +9,7 @@ export const profileSchema = z.object({
   projectRepoUrl: z.string().url(),
   location: z.string().min(1),
   yearsExperience: z.number().int().min(0),
+  education: z.string().optional(),
   headline: z.string().min(1),
   certifications: z.array(z.string()),
   coreSkills: z.array(z.string()).min(1),

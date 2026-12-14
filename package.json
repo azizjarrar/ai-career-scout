@@ -14,7 +14,9 @@
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
     "db:studio": "prisma studio",
-    "check:health": "tsx scripts/check-health.ts"
+    "check:health": "tsx scripts/check-health.ts",
+    "scout:run": "tsx scripts/run-discovery.ts",
+    "scout:smoke": "tsx scripts/run-discovery.ts --smoke"
   },
   "dependencies": {
     "@prisma/client": "^6.16.0",

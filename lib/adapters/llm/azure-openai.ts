@@ -11,7 +11,7 @@ interface AzureOpenAiConfig {
 }
 
 interface ChatCompletionResponse {
-  choices?: Array<{ message?: { content?: string | null } }>;
+  choices?: Array<{ message?: { content?: string | null }; finish_reason?: string }>;
   usage?: { prompt_tokens?: number; completion_tokens?: number };
   error?: { message?: string };
 }
@@ -61,16 +61,25 @@ export class AzureOpenAiAdapter implements LlmProvider {
     input: LlmPromptInput,
     jsonMode: boolean
   ): Promise<LlmTextResult> {
+    const isReasoningSeries = /^(gpt-6|gpt-5|o[1-9])/i.test(this.modelName);
+    // Reasoning models count internal thinking tokens inside max_completion_tokens;
+    // keep a safe floor and use low reasoning effort for fast structured calls.
+    const maxCompletionTokens = isReasoningSeries
+      ? Math.max(input.maxTokens ?? 2500, 2500)
+      : (input.maxTokens ?? 1500);
+
     const body: Record<string, unknown> = {
       model: this.modelName,
       messages: [
         { role: "system", content: input.systemPrompt },
         { role: "user", content: input.userPrompt },
       ],
-      max_completion_tokens: input.maxTokens ?? 1500,
+      max_completion_tokens: maxCompletionTokens,
     };
 
-    if (typeof input.temperature === "number") {
+    if (isReasoningSeries) {
+      body.reasoning_effort = "low";
+    } else if (typeof input.temperature === "number") {
       body.temperature = input.temperature;
     }
     if (jsonMode) {
@@ -78,7 +87,7 @@ export class AzureOpenAiAdapter implements LlmProvider {
     }
 
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 45_000);
+    const timeout = setTimeout(() => controller.abort(), 60_000);
 
     try {
       const response = await fetch(this.url, {
@@ -99,7 +108,10 @@ export class AzureOpenAiAdapter implements LlmProvider {
 
       const content = payload.choices?.[0]?.message?.content?.trim();
       if (!content) {
-        throw new Error(`Azure OpenAI (${this.modelName}) returned empty content`);
+        const reason = payload.choices?.[0]?.finish_reason ?? "unknown";
+        throw new Error(
+          `Azure OpenAI (${this.modelName}) returned empty content (finish_reason=${reason})`
+        );
       }
 
       const usage = this.calculateUsage(
@@ -119,7 +131,7 @@ export class AzureOpenAiAdapter implements LlmProvider {
 
   async completeJson<T>(
     input: LlmPromptInput,
-    schema: z.ZodType<T>
+    schema: z.ZodType<T, z.ZodTypeDef, unknown>
   ): Promise<LlmJsonResult<T>> {
     const maxAttempts = 2;
     let totalIn = 0;

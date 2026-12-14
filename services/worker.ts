@@ -3,6 +3,7 @@ import cron from "node-cron";
 import { getEnv } from "../lib/config/env";
 import { loadAppSettings } from "../lib/config/load-config";
 import { getOrInitWorkerStatus, recordWorkerHeartbeat } from "../lib/db/repositories/worker-status-repo";
+import { runDiscovery } from "../lib/pipelines/run-discovery";
 import { createLogger } from "../lib/utils/logger";
 
 const log = createLogger("worker");
@@ -26,11 +27,15 @@ async function startWorker(): Promise<void> {
     });
   }, 30_000);
 
-  // Scheduled slots (wired to pipelines in Phases 2–5).
+  // Scheduled slots (wired to pipelines as each phase ships).
   cron.schedule(
     "30 7 * * 1-5",
     () => {
-      log.info("Scheduled 07:30 discovery tick (Phase 2 pipeline hook)");
+      runDiscovery().catch((err: unknown) => {
+        log.error("Scheduled discovery run failed", {
+          error: err instanceof Error ? err.message : String(err),
+        });
+      });
     },
     { timezone: env.TIMEZONE }
   );

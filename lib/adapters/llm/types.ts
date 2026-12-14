@@ -29,5 +29,8 @@ export interface LlmPromptInput {
 export interface LlmProvider {
   readonly modelName: string;
   completeText(input: LlmPromptInput): Promise<LlmTextResult>;
-  completeJson<T>(input: LlmPromptInput, schema: z.ZodType<T>): Promise<LlmJsonResult<T>>;
+  completeJson<T>(
+    input: LlmPromptInput,
+    schema: z.ZodType<T, z.ZodTypeDef, unknown>
+  ): Promise<LlmJsonResult<T>>;
 }

@@ -21,6 +21,8 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
   const [refreshing, setRefreshing] = useState(false);
   const [autoRefresh, setAutoRefresh] = useState(true);
   const [pauseBusy, setPauseBusy] = useState(false);
+  const [scoutBusy, setScoutBusy] = useState(false);
+  const [bannerMessage, setBannerMessage] = useState<string | null>(null);
   const [busyEmailId, setBusyEmailId] = useState<number | null>(null);
 
   const refresh = useCallback(async () => {
@@ -43,6 +45,35 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
     }, 15_000);
     return () => clearInterval(timer);
   }, [autoRefresh, refresh]);
+
+  async function triggerDiscoveryNow() {
+    setScoutBusy(true);
+    setBannerMessage("Running scout-agent across Europe (takes ~30–60s)...");
+    try {
+      const res = await fetch("/api/runs/discovery", { method: "POST" });
+      const payload = (await res.json()) as {
+        error?: string;
+        pagesFetched?: number;
+        enrichedCount?: number;
+        manualApplyCount?: number;
+        skippedCount?: number;
+        estimatedCostUsd?: number;
+      };
+      if (!res.ok) {
+        setBannerMessage(`Scout error: ${payload.error ?? "Request failed"}`);
+      } else {
+        setBannerMessage(
+          `Scout finished: ${payload.pagesFetched ?? 0} pages scanned · ${payload.enrichedCount ?? 0} enriched · ${payload.manualApplyCount ?? 0} manual apply · ${payload.skippedCount ?? 0} skipped ($${(payload.estimatedCostUsd ?? 0).toFixed(4)})`
+        );
+        setTab("jobs");
+      }
+      await refresh();
+    } catch (err) {
+      setBannerMessage(`Scout error: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      setScoutBusy(false);
+    }
+  }
 
   async function togglePause() {
     setPauseBusy(true);
@@ -105,6 +136,14 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
+            disabled={scoutBusy}
+            onClick={() => void triggerDiscoveryNow()}
+            className="rounded-md bg-brand px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
+          >
+            {scoutBusy ? "Scouting Europe..." : "Run Scout Now"}
+          </button>
+          <button
+            type="button"
             disabled={pauseBusy}
             onClick={() => void togglePause()}
             className="rounded-md border border-rule bg-surface px-3 py-1.5 text-xs font-medium text-ink disabled:opacity-50"
@@ -122,12 +161,25 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
             type="button"
             disabled={refreshing}
             onClick={() => void refresh()}
-            className="rounded-md bg-brand px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
+            className="rounded-md border border-rule bg-surface px-3 py-1.5 text-xs font-medium text-ink disabled:opacity-50"
           >
             {refreshing ? "Refreshing..." : "Refresh"}
           </button>
         </div>
       </header>
+
+      {bannerMessage ? (
+        <div className="mt-4 flex items-center justify-between rounded-md border border-rule bg-brand-soft px-4 py-2.5 text-xs text-ink">
+          <span>{bannerMessage}</span>
+          <button
+            type="button"
+            onClick={() => setBannerMessage(null)}
+            className="ml-4 font-medium text-ink-soft hover:text-ink"
+          >
+            Dismiss
+          </button>
+        </div>
+      ) : null}
 
       {/* KPI Grid */}
       <section className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
