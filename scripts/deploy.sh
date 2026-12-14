@@ -5,6 +5,15 @@ cd "$(dirname "$0")/.."
 
 mkdir -p data/backups data/cv
 
+if [ ! -f .env ]; then
+  echo "WARNING: .env not found in $(pwd) â€” copy it from your local machine before running agents."
+fi
+
+if [ ! -f config/profile.json ]; then
+  echo "WARNING: config/profile.json not found â€” copying config/profile.example.json as temporary fallback."
+  cp config/profile.example.json config/profile.json
+fi
+
 if [ -f data/scout.db ]; then
   BACKUP_FILE="data/backups/scout-$(date +%Y%m%d-%H%M%S).db"
   cp data/scout.db "$BACKUP_FILE"
