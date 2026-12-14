@@ -1,0 +1,158 @@
+// Local SQLite schema for ai-career-scout (data/scout.db).
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = "file:../data/scout.db"
+}
+
+model SearchQuery {
+  id             Int       @id @default(autoincrement())
+  query          String    @unique
+  category       String
+  countryCode    String?
+  timesRun       Int       @default(0)
+  qualifiedFound Int       @default(0)
+  avgMatchScore  Float     @default(0)
+  isActive       Boolean   @default(true)
+  lastRunAt      DateTime?
+  createdAt      DateTime  @default(now())
+
+  jobs Job[]
+}
+
+model Company {
+  id              Int       @id @default(autoincrement())
+  domain          String    @unique
+  name            String
+  isBlacklisted   Boolean   @default(false)
+  lastContactedAt DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  jobs     Job[]
+  contacts Contact[]
+}
+
+model Job {
+  id               Int      @id @default(autoincrement())
+  url              String   @unique
+  companyId        Int
+  searchQueryId    Int?
+  title            String
+  location         String
+  isRemote         Boolean  @default(false)
+  rawDescription   String
+  techStackJson    String   @default("[]")
+  painPointsJson   String   @default("[]")
+  matchScore       Int      @default(0)
+  matchReasonsJson String   @default("[]")
+  dealbreakersJson String   @default("[]")
+  roleCategory     String   @default("OTHER")
+  // DISCOVERED | EXTRACTED | QUALIFIED | SKIPPED | MANUAL_APPLY | ENRICHED | PENDING_APPROVAL | APPROVED | SENDING | SENT | FOLLOW_UP_PENDING | FOLLOWED_UP | REPLIED
+  status           String   @default("DISCOVERED")
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  company       Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  searchQuery   SearchQuery?   @relation(fields: [searchQueryId], references: [id], onDelete: SetNull)
+  contacts      Contact[]
+  outreachEmail OutreachEmail?
+
+  @@index([status])
+  @@index([matchScore])
+}
+
+model Contact {
+  id            Int      @id @default(autoincrement())
+  companyId     Int
+  jobId         Int
+  name          String?
+  roleTitle     String?
+  email         String
+  // TECHNICAL | HR
+  recipientType String   @default("HR")
+  // JOB_PAGE | GOOGLE_AGENT | HUNTER | APOLLO
+  source        String   @default("JOB_PAGE")
+  mxVerified    Boolean  @default(false)
+  createdAt     DateTime @default(now())
+
+  company        Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  job            Job             @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  outreachEmails OutreachEmail[]
+
+  @@unique([jobId, email])
+  @@index([email])
+}
+
+model OutreachEmail {
+  id                   Int       @id @default(autoincrement())
+  jobId                Int       @unique
+  contactId            Int
+  subject              String
+  body                 String
+  includedAiPs         Boolean   @default(false)
+  cvFilePath           String
+  // DRAFT | PENDING_APPROVAL | APPROVED | SENDING | SENT | FAILED | FOLLOW_UP_PENDING | FOLLOWED_UP | REPLIED
+  status               String    @default("DRAFT")
+  messageIdHeader      String?
+  sentAt               DateTime?
+  repliedAt            DateTime?
+  followUpScheduledFor DateTime?
+  followUpSubject      String?
+  followUpBody         String?
+  followUpSentAt       DateTime?
+  lastError            String?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  job          Job                @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  contact      Contact            @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  reviewRounds AgentReviewRound[]
+
+  @@index([status])
+}
+
+model AgentReviewRound {
+  id                 Int      @id @default(autoincrement())
+  outreachEmailId    Int
+  roundNumber        Int
+  writerSubject      String
+  writerDraft        String
+  criticScore        Int
+  criticApproved     Boolean
+  criticFeedbackJson String   @default("[]")
+  createdAt          DateTime @default(now())
+
+  outreachEmail OutreachEmail @relation(fields: [outreachEmailId], references: [id], onDelete: Cascade)
+
+  @@unique([outreachEmailId, roundNumber])
+}
+
+model RunLog {
+  id               Int       @id @default(autoincrement())
+  // DISCOVERY | DRAFTING | SENDING | REPLY_CHECK | HEALTH_CHECK
+  runType          String
+  status           String    @default("RUNNING")
+  searchCallsUsed  Int       @default(0)
+  llmInputTokens   Int       @default(0)
+  llmOutputTokens  Int       @default(0)
+  estimatedCostUsd Float     @default(0)
+  summaryJson      String    @default("{}")
+  errorMessage     String?
+  startedAt        DateTime  @default(now())
+  finishedAt       DateTime?
+}
+
+model WorkerStatus {
+  id                String    @id
+  isPaused          Boolean   @default(false)
+  nextAllowedSendAt DateTime?
+  lastHeartbeatAt   DateTime  @default(now())
+  lastDiscoveryAt   DateTime?
+  lastDraftingAt    DateTime?
+  lastReplyCheckAt  DateTime?
+  updatedAt         DateTime  @updatedAt
+}

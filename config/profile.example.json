@@ -1,0 +1,51 @@
+{
+  "fullName": "Jane Doe",
+  "email": "jane.doe@example.com",
+  "linkedinUrl": "https://linkedin.com/in/janedoe",
+  "githubUrl": "https://github.com/janedoe",
+  "projectRepoUrl": "https://github.com/janedoe/ai-career-scout",
+  "location": "Remote / Europe",
+  "yearsExperience": 5,
+  "headline": "Senior Software Engineer — Cloud, AI Agents & Security Systems",
+  "certifications": [
+    "Microsoft Certified: Azure AI Apps and Agents Developer Associate (AI-103)",
+    "Microsoft Certified: Azure Administrator Associate (AZ-104)"
+  ],
+  "coreSkills": [
+    "Microsoft Azure",
+    "Bicep (IaC)",
+    "Python",
+    "TypeScript",
+    "Node.js",
+    "Next.js",
+    "Azure AI Foundry",
+    "AI Agents",
+    "Cloud Security & IAM"
+  ],
+  "languages": ["English (Professional)", "French (Intermediate)"],
+  "targetRoles": [
+    "Senior AI Engineer",
+    "AI Agents Engineer",
+    "Azure Cloud Engineer",
+    "Cloud Security Engineer",
+    "Senior Software Engineer (Cloud & AI)"
+  ],
+  "targetRegions": [
+    "Remote Europe",
+    "European Union",
+    "United Kingdom",
+    "Switzerland",
+    "Visa Sponsorship Europe"
+  ],
+  "targetSearchCountries": ["de", "nl", "fr", "gb", "ch", "se", "ie", "es"],
+  "keyHighlights": [
+    "Owned production cloud operations and architected isolated private Microsoft Azure environments using Bicep (IaC) and Azure DevOps CI/CD.",
+    "Built autonomous conversational and scheduled AI security agents using Python, Azure AI Foundry, and LLM tool-calling."
+  ],
+  "blacklistedCompanies": ["current-employer.com"],
+  "dealbreakers": [
+    "Requires US citizenship or US-only security clearance",
+    "Requires local onsite presence outside Europe with no relocation",
+    "Unpaid internship or junior-only role"
+  ]
+}

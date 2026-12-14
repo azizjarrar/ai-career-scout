@@ -1,0 +1,22 @@
+{
+  "cvFilePath": "data/cv/Aziz_Jarrar_CV.pdf",
+  "minMatchScore": 75,
+  "maxSearchQueriesPerRun": 12,
+  "maxSearchCallsPerDay": 35,
+  "maxPagesToFetchPerRun": 35,
+  "maxContactFollowUpSearches": 2,
+  "maxDraftJobsPerRun": 15,
+  "maxCriticRounds": 3,
+  "criticApprovalScore": 9,
+  "maxEmailBodyWords": 130,
+  "maxEmailsSentPerDay": 10,
+  "minSendDelayMinutes": 15,
+  "maxSendDelayMinutes": 40,
+  "sendWindowStartHour": 9,
+  "sendWindowEndHour": 17,
+  "companyCooldownDays": 90,
+  "followUpAfterBusinessDays": 6,
+  "includeAiPsForTechnical": true,
+  "includeAiPsForHr": false,
+  "dryRun": true
+}

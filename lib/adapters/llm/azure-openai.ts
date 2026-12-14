@@ -1,0 +1,166 @@
+// Microsoft Foundry / Azure OpenAI chat completion adapter with Zod JSON retries and cost tracking.
+import type { z } from "zod";
+import type { LlmJsonResult, LlmPromptInput, LlmProvider, LlmTextResult, LlmUsage } from "./types";
+
+interface AzureOpenAiConfig {
+  endpoint: string;
+  apiKey: string;
+  deploymentName: string;
+  inputPricePerMillionUsd: number;
+  outputPricePerMillionUsd: number;
+}
+
+interface ChatCompletionResponse {
+  choices?: Array<{ message?: { content?: string | null } }>;
+  usage?: { prompt_tokens?: number; completion_tokens?: number };
+  error?: { message?: string };
+}
+
+function normalizeV1Url(endpoint: string): string {
+  const trimmed = endpoint.replace(/\/+$/, "");
+  if (trimmed.endsWith("/openai/v1")) {
+    return `${trimmed}/chat/completions`;
+  }
+  return `${trimmed}/openai/v1/chat/completions`;
+}
+
+function stripMarkdownFences(raw: string): string {
+  const trimmed = raw.trim();
+  if (trimmed.startsWith("```")) {
+    return trimmed.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "").trim();
+  }
+  return trimmed;
+}
+
+export class AzureOpenAiAdapter implements LlmProvider {
+  public readonly modelName: string;
+  private readonly url: string;
+  private readonly apiKey: string;
+  private readonly inputPricePerMillionUsd: number;
+  private readonly outputPricePerMillionUsd: number;
+
+  constructor(config: AzureOpenAiConfig) {
+    this.modelName = config.deploymentName;
+    this.url = normalizeV1Url(config.endpoint);
+    this.apiKey = config.apiKey;
+    this.inputPricePerMillionUsd = config.inputPricePerMillionUsd;
+    this.outputPricePerMillionUsd = config.outputPricePerMillionUsd;
+  }
+
+  private calculateUsage(promptTokens: number, completionTokens: number): LlmUsage {
+    const inputCost = (promptTokens / 1_000_000) * this.inputPricePerMillionUsd;
+    const outputCost = (completionTokens / 1_000_000) * this.outputPricePerMillionUsd;
+    return {
+      inputTokens: promptTokens,
+      outputTokens: completionTokens,
+      estimatedCostUsd: Number((inputCost + outputCost).toFixed(6)),
+    };
+  }
+
+  private async requestCompletion(
+    input: LlmPromptInput,
+    jsonMode: boolean
+  ): Promise<LlmTextResult> {
+    const body: Record<string, unknown> = {
+      model: this.modelName,
+      messages: [
+        { role: "system", content: input.systemPrompt },
+        { role: "user", content: input.userPrompt },
+      ],
+      max_completion_tokens: input.maxTokens ?? 1500,
+    };
+
+    if (typeof input.temperature === "number") {
+      body.temperature = input.temperature;
+    }
+    if (jsonMode) {
+      body.response_format = { type: "json_object" };
+    }
+
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 45_000);
+
+    try {
+      const response = await fetch(this.url, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "api-key": this.apiKey,
+        },
+        body: JSON.stringify(body),
+        signal: controller.signal,
+      });
+
+      const payload = (await response.json()) as ChatCompletionResponse;
+      if (!response.ok) {
+        const msg = payload.error?.message ?? `HTTP ${response.status}`;
+        throw new Error(`Azure OpenAI (${this.modelName}) failed: ${msg}`);
+      }
+
+      const content = payload.choices?.[0]?.message?.content?.trim();
+      if (!content) {
+        throw new Error(`Azure OpenAI (${this.modelName}) returned empty content`);
+      }
+
+      const usage = this.calculateUsage(
+        payload.usage?.prompt_tokens ?? 0,
+        payload.usage?.completion_tokens ?? 0
+      );
+
+      return { text: content, model: this.modelName, usage };
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
+  async completeText(input: LlmPromptInput): Promise<LlmTextResult> {
+    return this.requestCompletion(input, false);
+  }
+
+  async completeJson<T>(
+    input: LlmPromptInput,
+    schema: z.ZodType<T>
+  ): Promise<LlmJsonResult<T>> {
+    const maxAttempts = 2;
+    let totalIn = 0;
+    let totalOut = 0;
+    let totalCost = 0;
+    let lastError = "Unknown JSON validation error";
+
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      const prompt =
+        attempt === 1
+          ? input
+          : {
+              ...input,
+              userPrompt: `${input.userPrompt}\n\nIMPORTANT: Your previous response failed schema validation (${lastError}). Return ONLY valid JSON matching the requested schema.`,
+            };
+
+      const res = await this.requestCompletion(prompt, true);
+      totalIn += res.usage.inputTokens;
+      totalOut += res.usage.outputTokens;
+      totalCost += res.usage.estimatedCostUsd;
+
+      try {
+        const parsedJson = JSON.parse(stripMarkdownFences(res.text)) as unknown;
+        const validated = schema.safeParse(parsedJson);
+        if (validated.success) {
+          return {
+            data: validated.data,
+            model: this.modelName,
+            usage: {
+              inputTokens: totalIn,
+              outputTokens: totalOut,
+              estimatedCostUsd: Number(totalCost.toFixed(6)),
+            },
+          };
+        }
+        lastError = validated.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ");
+      } catch (err) {
+        lastError = err instanceof Error ? err.message : "Invalid JSON syntax";
+      }
+    }
+
+    throw new Error(`LLM JSON output failed after ${maxAttempts} attempts: ${lastError}`);
+  }
+}
