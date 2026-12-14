@@ -1,0 +1,267 @@
+// Interactive client dashboard displaying live agents, jobs, approvals, runs, and guardrails.
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import type { DashboardSnapshot } from "@/lib/db/repositories/dashboard-repo";
+import { ApprovalQueuePanel } from "./approval-queue-panel";
+import { JobsPanel } from "./jobs-panel";
+import { RunsPanel } from "./runs-panel";
+import { StatCard } from "./stat-card";
+import { StatusBadge } from "./status-badge";
+
+type TabId = "queue" | "jobs" | "runs" | "system";
+
+interface DashboardClientProps {
+  initialData: DashboardSnapshot;
+}
+
+export function DashboardClient({ initialData }: DashboardClientProps) {
+  const [data, setData] = useState<DashboardSnapshot>(initialData);
+  const [tab, setTab] = useState<TabId>("queue");
+  const [refreshing, setRefreshing] = useState(false);
+  const [autoRefresh, setAutoRefresh] = useState(true);
+  const [pauseBusy, setPauseBusy] = useState(false);
+  const [busyEmailId, setBusyEmailId] = useState<number | null>(null);
+
+  const refresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      const res = await fetch("/api/dashboard", { cache: "no-store" });
+      if (res.ok) {
+        const next = (await res.json()) as DashboardSnapshot;
+        setData(next);
+      }
+    } finally {
+      setRefreshing(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!autoRefresh) return;
+    const timer = setInterval(() => {
+      void refresh();
+    }, 15_000);
+    return () => clearInterval(timer);
+  }, [autoRefresh, refresh]);
+
+  async function togglePause() {
+    setPauseBusy(true);
+    try {
+      await fetch("/api/worker/pause", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ isPaused: !data.system.workerPaused }),
+      });
+      await refresh();
+    } finally {
+      setPauseBusy(false);
+    }
+  }
+
+  async function handleEmailDecision(
+    emailId: number,
+    action: "approve" | "skip" | "blacklist" | "toggle_ai_ps"
+  ) {
+    setBusyEmailId(emailId);
+    try {
+      await fetch(`/api/emails/${emailId}/decision`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action }),
+      });
+      await refresh();
+    } finally {
+      setBusyEmailId(null);
+    }
+  }
+
+  return (
+    <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
+      {/* Header & Live Controls */}
+      <header className="flex flex-wrap items-start justify-between gap-4 border-b border-rule pb-6">
+        <div>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-semibold uppercase tracking-wider text-brand">
+              ai-career-scout
+            </span>
+            <StatusBadge
+              label={data.system.dryRun ? "DRY_RUN" : "LIVE"}
+              tone={data.system.dryRun ? "warn" : "ok"}
+            />
+            <StatusBadge
+              label={data.system.workerOnline ? "ONLINE" : "OFFLINE"}
+              tone={data.system.workerOnline ? "ok" : "muted"}
+            />
+            {data.system.workerPaused ? <StatusBadge label="PAUSED" tone="warn" /> : null}
+            <StatusBadge
+              label={data.system.cvExists ? "CV PDF READY" : "CV PDF MISSING"}
+              tone={data.system.cvExists ? "ok" : "danger"}
+            />
+          </div>
+          <h1 className="mt-2 text-2xl font-semibold text-ink">{data.candidate.fullName}</h1>
+          <p className="mt-0.5 text-sm text-ink-soft">{data.candidate.headline}</p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={pauseBusy}
+            onClick={() => void togglePause()}
+            className="rounded-md border border-rule bg-surface px-3 py-1.5 text-xs font-medium text-ink disabled:opacity-50"
+          >
+            {data.system.workerPaused ? "Resume Worker" : "Pause Worker"}
+          </button>
+          <button
+            type="button"
+            onClick={() => setAutoRefresh((v) => !v)}
+            className="rounded-md border border-rule bg-surface px-3 py-1.5 text-xs font-medium text-ink-soft"
+          >
+            Auto-refresh: {autoRefresh ? "15s" : "Off"}
+          </button>
+          <button
+            type="button"
+            disabled={refreshing}
+            onClick={() => void refresh()}
+            className="rounded-md bg-brand px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
+          >
+            {refreshing ? "Refreshing..." : "Refresh"}
+          </button>
+        </div>
+      </header>
+
+      {/* KPI Grid */}
+      <section className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+        <StatCard
+          label="Discovered Jobs"
+          value={data.stats.totalJobs}
+          hint={`${data.stats.qualifiedJobs} qualified (>= ${data.limits.minMatchScore})`}
+        />
+        <StatCard
+          label="Pending Approval"
+          value={data.stats.pendingApprovalCount}
+          hint={`${data.stats.approvedCount} queued to send`}
+        />
+        <StatCard
+          label="Sent / Replied"
+          value={`${data.stats.sentCount} / ${data.stats.repliedCount}`}
+          hint={`${data.stats.emailsSentToday}/${data.limits.maxEmailsSentPerDay} sent today`}
+        />
+        <StatCard
+          label="Manual Apply"
+          value={data.stats.manualApplyJobs}
+          hint="High-fit without email"
+        />
+        <StatCard
+          label="Serper Searches"
+          value={`${data.stats.searchCallsToday}/${data.limits.maxSearchCallsPerDay}`}
+          hint={`${data.stats.totalSearchCalls} total`}
+        />
+        <StatCard
+          label="Total AI Cost"
+          value={`$${data.stats.totalEstimatedCostUsd.toFixed(4)}`}
+          hint={`${(data.stats.totalInputTokens + data.stats.totalOutputTokens).toLocaleString()} tokens`}
+        />
+      </section>
+
+      {/* Navigation Tabs */}
+      <nav className="mt-6 flex flex-wrap gap-2 border-b border-rule pb-3">
+        {(
+          [
+            { id: "queue", label: `Approval Queue (${data.pendingEmails.length})` },
+            { id: "jobs", label: `Jobs (${data.recentJobs.length})` },
+            { id: "runs", label: `Runs & AI Cost (${data.recentRuns.length})` },
+            { id: "system", label: "Agents, Schedule & Guardrails" },
+          ] as const
+        ).map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            onClick={() => setTab(item.id)}
+            className={`rounded-md border px-3.5 py-1.5 text-xs font-medium ${
+              tab === item.id
+                ? "border-brand bg-brand-soft text-brand"
+                : "border-rule bg-surface text-ink-soft"
+            }`}
+          >
+            {item.label}
+          </button>
+        ))}
+      </nav>
+
+      {/* Active Tab Content */}
+      <section className="mt-5">
+        {tab === "queue" ? (
+          <ApprovalQueuePanel
+            emails={data.pendingEmails}
+            busyId={busyEmailId}
+            onDecision={handleEmailDecision}
+          />
+        ) : null}
+
+        {tab === "jobs" ? <JobsPanel jobs={data.recentJobs} /> : null}
+
+        {tab === "runs" ? (
+          <RunsPanel runs={data.recentRuns} queries={data.searchQueries} />
+        ) : null}
+
+        {tab === "system" ? (
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div className="rounded-lg border border-rule bg-surface p-5">
+              <h2 className="text-sm font-semibold text-ink">3-Agent Model Routing</h2>
+              <ul className="mt-3 space-y-2 text-xs text-ink-soft">
+                <li>
+                  <span className="font-semibold text-ink">1. scout-agent</span> →{" "}
+                  <span className="font-mono text-brand">{data.system.fastModel}</span> (1 run/day at
+                  07:30 Mon–Fri)
+                </li>
+                <li>
+                  <span className="font-semibold text-ink">2. writer-agent</span> →{" "}
+                  <span className="font-mono text-brand">{data.system.strongModel}</span> (runs after
+                  discovery + 30m poll)
+                </li>
+                <li>
+                  <span className="font-semibold text-ink">3. critic-agent</span> →{" "}
+                  <span className="font-mono text-brand">{data.system.strongModel}</span> (max{" "}
+                  {data.limits.maxCriticRounds} rounds, early exit &gt;= 9/10)
+                </li>
+              </ul>
+
+              <h3 className="mt-5 text-sm font-semibold text-ink">Schedule ({data.system.timezone})</h3>
+              <ul className="mt-2 space-y-1.5 text-xs text-ink-soft">
+                <li>Discovery: Mon–Fri 07:30</li>
+                <li>Drafting: ~08:00 + every 30 min (idle = 0 calls)</li>
+                <li>
+                  Paced Sender: Mon–Fri {data.limits.sendWindow} ({data.limits.sendDelayRange} random
+                  gaps)
+                </li>
+                <li>IMAP Reply Check: every 2h (08:00–20:00) · Follow-up after {data.limits.followUpAfterBusinessDays} business days</li>
+              </ul>
+            </div>
+
+            <div className="rounded-lg border border-rule bg-surface p-5">
+              <h2 className="text-sm font-semibold text-ink">Safety Guardrails & Scope</h2>
+              <ul className="mt-3 space-y-1.5 text-xs text-ink-soft">
+                <li>
+                  Mode: <span className="font-semibold text-ink">{data.system.dryRun ? "DRY RUN" : "LIVE"}</span>
+                </li>
+                <li>Daily email cap: {data.limits.maxEmailsSentPerDay}/day</li>
+                <li>Daily Serper cap: {data.limits.maxSearchCallsPerDay}/day</li>
+                <li>Company cooldown: {data.limits.companyCooldownDays} days</li>
+                <li>Blacklisted employers/domains: {data.candidate.blacklistedCount}</li>
+                <li>
+                  Static CV PDF:{" "}
+                  <span className="font-mono text-ink">{data.system.cvFilePath}</span> (
+                  {data.system.cvExists ? "Found" : "Missing — copy PDF here"})
+                </li>
+                <li>
+                  Target regions: {data.candidate.targetRegions.slice(0, 6).join(", ")} (+
+                  {Math.max(0, data.candidate.targetRegions.length - 6)} more)
+                </li>
+              </ul>
+            </div>
+          </div>
+        ) : null}
+      </section>
+    </main>
+  );
+}

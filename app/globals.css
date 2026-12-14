@@ -10,7 +10,13 @@
   --brand: #0f766e;
   --brand-soft: #f0fdfa;
   --status-ok: #15803d;
+  --status-ok-soft: #f0fdf4;
   --status-warn: #b45309;
+  --status-warn-soft: #fffbeb;
+  --status-danger: #b91c1c;
+  --status-danger-soft: #fef2f2;
+  --status-muted: #475569;
+  --status-muted-soft: #f1f5f9;
 }
 
 @theme inline {
@@ -22,7 +28,13 @@
   --color-brand: var(--brand);
   --color-brand-soft: var(--brand-soft);
   --color-status-ok: var(--status-ok);
+  --color-status-ok-soft: var(--status-ok-soft);
   --color-status-warn: var(--status-warn);
+  --color-status-warn-soft: var(--status-warn-soft);
+  --color-status-danger: var(--status-danger);
+  --color-status-danger-soft: var(--status-danger-soft);
+  --color-status-muted: var(--status-muted);
+  --color-status-muted-soft: var(--status-muted-soft);
 }
 
 body {
