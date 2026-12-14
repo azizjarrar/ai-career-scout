@@ -22,6 +22,8 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
   const [autoRefresh, setAutoRefresh] = useState(true);
   const [pauseBusy, setPauseBusy] = useState(false);
   const [scoutBusy, setScoutBusy] = useState(false);
+  const [draftBusy, setDraftBusy] = useState(false);
+  const [sendBusy, setSendBusy] = useState(false);
   const [bannerMessage, setBannerMessage] = useState<string | null>(null);
   const [busyEmailId, setBusyEmailId] = useState<number | null>(null);
 
@@ -72,6 +74,69 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
       setBannerMessage(`Scout error: ${err instanceof Error ? err.message : String(err)}`);
     } finally {
       setScoutBusy(false);
+    }
+  }
+
+  async function triggerDraftingNow() {
+    setDraftBusy(true);
+    setBannerMessage("Running writer-agent <-> critic-agent reflection loop...");
+    try {
+      const res = await fetch("/api/runs/drafting", { method: "POST" });
+      const payload = (await res.json()) as {
+        error?: string;
+        jobsProcessed?: number;
+        draftsReadyForApproval?: number;
+        totalRoundsRun?: number;
+        estimatedCostUsd?: number;
+      };
+      if (!res.ok) {
+        setBannerMessage(`Drafting error: ${payload.error ?? "Request failed"}`);
+      } else {
+        setBannerMessage(
+          `Drafting finished: ${payload.draftsReadyForApproval ?? 0} draft(s) ready (${payload.totalRoundsRun ?? 0} critic rounds, $${(payload.estimatedCostUsd ?? 0).toFixed(4)})`
+        );
+        setTab("queue");
+      }
+      await refresh();
+    } catch (err) {
+      setBannerMessage(`Drafting error: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      setDraftBusy(false);
+    }
+  }
+
+  async function triggerSendNext() {
+    setSendBusy(true);
+    setBannerMessage(
+      data.system.dryRun
+        ? "Running DRY_RUN send check on next approved email..."
+        : "Sending next approved email via Gmail SMTP..."
+    );
+    try {
+      const res = await fetch("/api/runs/sending", { method: "POST" });
+      const payload = (await res.json()) as { error?: string; reason?: string };
+      setBannerMessage(
+        !res.ok ? `Send error: ${payload.error ?? "Failed"}` : (payload.reason ?? "Done")
+      );
+      await refresh();
+    } catch (err) {
+      setBannerMessage(`Send error: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      setSendBusy(false);
+    }
+  }
+
+  async function handleSaveEdit(emailId: number, subject: string, body: string) {
+    setBusyEmailId(emailId);
+    try {
+      await fetch(`/api/emails/${emailId}/edit`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ subject, body }),
+      });
+      await refresh();
+    } finally {
+      setBusyEmailId(null);
     }
   }
 
@@ -140,7 +205,23 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
             onClick={() => void triggerDiscoveryNow()}
             className="rounded-md bg-brand px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
           >
-            {scoutBusy ? "Scouting Europe..." : "Run Scout Now"}
+            {scoutBusy ? "Scouting..." : "Run Scout Now"}
+          </button>
+          <button
+            type="button"
+            disabled={draftBusy}
+            onClick={() => void triggerDraftingNow()}
+            className="rounded-md border border-brand bg-brand-soft px-3 py-1.5 text-xs font-medium text-brand disabled:opacity-50"
+          >
+            {draftBusy ? "Drafting..." : "Draft Pending"}
+          </button>
+          <button
+            type="button"
+            disabled={sendBusy}
+            onClick={() => void triggerSendNext()}
+            className="rounded-md border border-rule bg-surface px-3 py-1.5 text-xs font-medium text-ink disabled:opacity-50"
+          >
+            {sendBusy ? "Checking..." : data.system.dryRun ? "Test Send (Dry)" : "Send Next"}
           </button>
           <button
             type="button"
@@ -148,22 +229,15 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
             onClick={() => void togglePause()}
             className="rounded-md border border-rule bg-surface px-3 py-1.5 text-xs font-medium text-ink disabled:opacity-50"
           >
-            {data.system.workerPaused ? "Resume Worker" : "Pause Worker"}
-          </button>
-          <button
-            type="button"
-            onClick={() => setAutoRefresh((v) => !v)}
-            className="rounded-md border border-rule bg-surface px-3 py-1.5 text-xs font-medium text-ink-soft"
-          >
-            Auto-refresh: {autoRefresh ? "15s" : "Off"}
+            {data.system.workerPaused ? "Resume" : "Pause"}
           </button>
           <button
             type="button"
             disabled={refreshing}
             onClick={() => void refresh()}
-            className="rounded-md border border-rule bg-surface px-3 py-1.5 text-xs font-medium text-ink disabled:opacity-50"
+            className="rounded-md border border-rule bg-surface px-3 py-1.5 text-xs font-medium text-ink-soft disabled:opacity-50"
           >
-            {refreshing ? "Refreshing..." : "Refresh"}
+            {refreshing ? "..." : "Refresh"}
           </button>
         </div>
       </header>
@@ -245,8 +319,10 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
         {tab === "queue" ? (
           <ApprovalQueuePanel
             emails={data.pendingEmails}
+            projectRepoUrl={data.candidate.projectRepoUrl}
             busyId={busyEmailId}
             onDecision={handleEmailDecision}
+            onSaveEdit={handleSaveEdit}
           />
         ) : null}
 

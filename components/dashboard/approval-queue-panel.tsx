@@ -1,32 +1,59 @@
-// Renders the Human-in-the-Loop approval queue with Critic reflection history.
+// Renders the Human-in-the-Loop approval queue with inline editing, AI P.S. preview, and Critic rounds.
 "use client";
 
+import { useState } from "react";
 import type { DashboardSnapshot } from "@/lib/db/repositories/dashboard-repo";
 import { StatusBadge } from "./status-badge";
 
 interface ApprovalQueuePanelProps {
   emails: DashboardSnapshot["pendingEmails"];
+  projectRepoUrl: string;
   busyId: number | null;
   onDecision: (emailId: number, action: "approve" | "skip" | "blacklist" | "toggle_ai_ps") => void;
+  onSaveEdit: (emailId: number, subject: string, body: string) => Promise<void>;
 }
 
-export function ApprovalQueuePanel({ emails, busyId, onDecision }: ApprovalQueuePanelProps) {
+export function ApprovalQueuePanel({
+  emails,
+  projectRepoUrl,
+  busyId,
+  onDecision,
+  onSaveEdit,
+}: ApprovalQueuePanelProps) {
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [editSubject, setEditSubject] = useState("");
+  const [editBody, setEditBody] = useState("");
+
   if (emails.length === 0) {
     return (
       <div className="rounded-lg border border-rule bg-surface p-8 text-center">
         <p className="text-sm font-medium text-ink">No emails waiting for approval yet.</p>
         <p className="mt-1 text-xs text-ink-soft">
-          Once Phase 2 (scout-agent) and Phase 3 (writer-agent ↔ critic-agent) run, drafted outreach
-          emails will appear here for 1-click Approve, Edit, or Skip.
+          Click &ldquo;Run Scout Now&rdquo; to find European matches, then &ldquo;Draft Pending&rdquo;
+          to run writer-agent &harr; critic-agent (max 3 rounds).
         </p>
       </div>
     );
+  }
+
+  function startEdit(email: DashboardSnapshot["pendingEmails"][number]) {
+    setEditingId(email.id);
+    setEditSubject(email.subject);
+    setEditBody(email.body);
+  }
+
+  async function saveEdit(emailId: number) {
+    await onSaveEdit(emailId, editSubject, editBody);
+    setEditingId(null);
   }
 
   return (
     <div className="space-y-4">
       {emails.map((email) => {
         const isBusy = busyId === email.id;
+        const isEditing = editingId === email.id;
+        const wordCount = email.body.trim().split(/\s+/).filter(Boolean).length;
+
         return (
           <article key={email.id} className="rounded-lg border border-rule bg-surface p-5">
             <div className="flex flex-wrap items-start justify-between gap-3 border-b border-rule pb-3">
@@ -41,8 +68,12 @@ export function ApprovalQueuePanel({ emails, busyId, onDecision }: ApprovalQueue
                 </div>
                 <p className="mt-1 text-xs text-ink-soft">
                   To: <span className="font-medium text-ink">{email.contactEmail}</span>
-                  {email.contactName ? ` (${email.contactName}${email.contactRole ? `, ${email.contactRole}` : ""})` : ""}
+                  {email.contactName
+                    ? ` (${email.contactName}${email.contactRole ? `, ${email.contactRole}` : ""})`
+                    : ""}
                   {" · "}MX: {email.mxVerified ? "Verified" : "Unverified"}
+                  {" · "}
+                  {wordCount} words
                   {" · "}
                   <a
                     href={email.jobUrl}
@@ -62,6 +93,14 @@ export function ApprovalQueuePanel({ emails, busyId, onDecision }: ApprovalQueue
                   className="rounded-md bg-brand px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
                 >
                   {email.status === "APPROVED" ? "Approved" : "Approve"}
+                </button>
+                <button
+                  type="button"
+                  disabled={isBusy}
+                  onClick={() => (isEditing ? setEditingId(null) : startEdit(email))}
+                  className="rounded-md border border-rule bg-surface px-3 py-1.5 text-xs font-medium text-ink disabled:opacity-50"
+                >
+                  {isEditing ? "Cancel" : "Edit"}
                 </button>
                 <button
                   type="button"
@@ -90,25 +129,69 @@ export function ApprovalQueuePanel({ emails, busyId, onDecision }: ApprovalQueue
               </div>
             </div>
 
-            <div className="mt-3">
-              <p className="text-xs font-medium text-ink-soft">
-                Subject: <span className="text-ink">{email.subject}</span>
-              </p>
-              <pre className="mt-2 whitespace-pre-wrap rounded-md border border-rule bg-surface-subtle p-3 font-sans text-sm leading-relaxed text-ink">
-                {email.body}
-              </pre>
-            </div>
+            {email.lastError ? (
+              <div className="mt-3 rounded-md border border-rule bg-status-warn-soft px-3 py-2 text-xs text-status-warn">
+                Guardrail notice: {email.lastError}
+              </div>
+            ) : null}
+
+            {isEditing ? (
+              <div className="mt-3 space-y-2.5">
+                <div>
+                  <label className="block text-xs font-medium text-ink-soft">Subject</label>
+                  <input
+                    type="text"
+                    value={editSubject}
+                    onChange={(e) => setEditSubject(e.target.value)}
+                    className="mt-1 w-full rounded-md border border-rule bg-surface px-3 py-1.5 text-sm text-ink"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-ink-soft">Plain-text Body</label>
+                  <textarea
+                    rows={7}
+                    value={editBody}
+                    onChange={(e) => setEditBody(e.target.value)}
+                    className="mt-1 w-full rounded-md border border-rule bg-surface px-3 py-2 text-sm text-ink"
+                  />
+                </div>
+                <button
+                  type="button"
+                  disabled={isBusy}
+                  onClick={() => void saveEdit(email.id)}
+                  className="rounded-md bg-brand px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
+                >
+                  Save Changes
+                </button>
+              </div>
+            ) : (
+              <div className="mt-3">
+                <p className="text-xs font-medium text-ink-soft">
+                  Subject: <span className="text-ink">{email.subject}</span>
+                </p>
+                <pre className="mt-2 whitespace-pre-wrap rounded-md border border-rule bg-surface-subtle p-3 font-sans text-sm leading-relaxed text-ink">
+                  {email.body}
+                  {email.includedAiPs
+                    ? `\n\nP.S. Full transparency — my personal AI agent discovered this role, scored the fit against my Azure/AI Security background, and drafted this note; I personally reviewed and approved it before sending. Architecture & guardrails here if you're curious: ${projectRepoUrl}`
+                    : ""}
+                </pre>
+                <p className="mt-1.5 text-xs text-ink-soft">
+                  Attachment: <span className="font-mono text-ink">Aziz_Jarrar_CV.pdf</span>
+                </p>
+              </div>
+            )}
 
             {email.reviewRounds.length > 0 ? (
               <details className="mt-3 text-xs text-ink-soft">
                 <summary className="cursor-pointer font-medium text-ink">
-                  Writer ↔ Critic rounds ({email.reviewRounds.length})
+                  Writer &harr; Critic rounds ({email.reviewRounds.length})
                 </summary>
                 <ul className="mt-2 space-y-2 border-l-2 border-rule pl-3">
                   {email.reviewRounds.map((r) => (
                     <li key={r.roundNumber}>
                       <span className="font-medium text-ink">
-                        Round {r.roundNumber}: {r.criticScore}/10 ({r.criticApproved ? "Approved" : "Revised"})
+                        Round {r.roundNumber}: {r.criticScore}/10 (
+                        {r.criticApproved ? "Approved" : "Revised"})
                       </span>
                       {r.feedback.length > 0 ? ` — ${r.feedback.join("; ")}` : ""}
                     </li>

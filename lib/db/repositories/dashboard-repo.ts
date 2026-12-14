@@ -52,7 +52,7 @@ export async function getDashboardSnapshot() {
       },
     }),
     db.outreachEmail.findMany({
-      where: { status: { in: ["PENDING_APPROVAL", "APPROVED", "FOLLOW_UP_PENDING"] } },
+      where: { status: { in: ["DRAFT", "PENDING_APPROVAL", "APPROVED", "FOLLOW_UP_PENDING"] } },
       include: {
         job: { include: { company: true } },
         contact: true,
@@ -88,6 +88,7 @@ export async function getDashboardSnapshot() {
     candidate: {
       fullName: profile.fullName,
       headline: profile.headline,
+      projectRepoUrl: profile.projectRepoUrl,
       targetRegions: profile.targetRegions,
       targetRoles: profile.targetRoles,
       blacklistedCount: profile.blacklistedCompanies.length,
@@ -138,6 +139,7 @@ export async function getDashboardSnapshot() {
       subject: e.subject,
       body: e.body,
       includedAiPs: e.includedAiPs,
+      lastError: e.lastError,
       createdAt: e.createdAt.toISOString(),
       jobId: e.jobId,
       jobTitle: e.job.title,

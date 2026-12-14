@@ -4,6 +4,8 @@ import { getEnv } from "../lib/config/env";
 import { loadAppSettings } from "../lib/config/load-config";
 import { getOrInitWorkerStatus, recordWorkerHeartbeat } from "../lib/db/repositories/worker-status-repo";
 import { runDiscovery } from "../lib/pipelines/run-discovery";
+import { runDrafting } from "../lib/pipelines/run-drafting";
+import { runSendingTick } from "../lib/pipelines/run-sending";
 import { createLogger } from "../lib/utils/logger";
 
 const log = createLogger("worker");
@@ -27,12 +29,28 @@ async function startWorker(): Promise<void> {
     });
   }, 30_000);
 
-  // Scheduled slots (wired to pipelines as each phase ships).
+  // 07:30 Mon-Fri: Run Agent 1 (scout-agent) followed immediately by Agent 2 <-> Agent 3 drafting.
   cron.schedule(
     "30 7 * * 1-5",
+    async () => {
+      try {
+        await runDiscovery();
+        await runDrafting();
+      } catch (err: unknown) {
+        log.error("Scheduled discovery/drafting cycle failed", {
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
+    },
+    { timezone: env.TIMEZONE }
+  );
+
+  // Every 30 min Mon-Fri: Pick up any manually discovered ENRICHED jobs (0 LLM calls when empty).
+  cron.schedule(
+    "*/30 * * * 1-5",
     () => {
-      runDiscovery().catch((err: unknown) => {
-        log.error("Scheduled discovery run failed", {
+      runDrafting().catch((err: unknown) => {
+        log.error("Scheduled drafting poll failed", {
           error: err instanceof Error ? err.message : String(err),
         });
       });
@@ -40,22 +58,20 @@ async function startWorker(): Promise<void> {
     { timezone: env.TIMEZONE }
   );
 
-  cron.schedule(
-    "*/30 * * * 1-5",
-    () => {
-      log.info("Scheduled 30-min drafting poll (Phase 3 pipeline hook)");
-    },
-    { timezone: env.TIMEZONE }
-  );
-
+  // Every 5 min during Mon-Fri 09:00-17:00: Send at most 1 APPROVED email per randomized window.
   cron.schedule(
     "*/5 9-16 * * 1-5",
     () => {
-      log.info("Scheduled 5-min paced sender tick (Phase 4 pipeline hook)");
+      runSendingTick().catch((err: unknown) => {
+        log.error("Scheduled sending tick failed", {
+          error: err instanceof Error ? err.message : String(err),
+        });
+      });
     },
     { timezone: env.TIMEZONE }
   );
 
+  // Every 2h 08:00-20:00 Mon-Fri: IMAP reply checker (wired in Phase 5).
   cron.schedule(
     "0 8-20/2 * * 1-5",
     () => {
