@@ -1,25 +1,26 @@
-// Agent 3 (critic-agent): Skeptical European CTO reviewing drafts for natural human flow, accuracy, and brevity.
+// Agent 3 (critic-agent): Skeptical European CTO grading drafts strictly for zero AI tells and plain human tone.
 import type { LlmProvider, LlmUsage } from "../../adapters/llm/types";
 import { criticVerdictSchema, type CriticVerdict, type UserProfile } from "../../types/schemas";
 import type { EmailDraft, WriterJobContext } from "../writer/email-writer";
 
-const SYSTEM_PROMPT = `You are critic-agent: a busy, skeptical European CTO / Hiring Manager reviewing a cold job application email before it is sent.
+const SYSTEM_PROMPT = `You are critic-agent: a skeptical European CTO who hates AI-generated cold emails and can spot ChatGPT phrasing in 2 seconds.
 
 Grade the email strictly from 1 to 10 on this 6-point rubric:
-1. NATURAL SENIOR PEER-TO-PEER FLOW (NO ROBOTIC OR JUNIOR PHRASING): Fail immediately (approved=false, score<=6) if:
-   - Consecutive sentences repetitively start with "I ..." ("I owned... I built... I hold..."), reading like a stiff list of CV bullets.
-   - The body is crammed into 1 unbroken wall-of-text paragraph instead of 2–3 short airy paragraphs separated by blank lines.
-   - It uses robotic phrasing like "The [Role] role's focus on ... matches my experience", "I hold the Microsoft Azure Administrator Associate certification", or "My CV is attached as a PDF".
-   - It uses junior/student-like praise of the job posting such as "I like that it asks engineers to...", "I like that the role...", "I love that...", or "I appreciate that the role...". A Senior Engineer speaks peer-to-peer about the technical problem itself.
-2. ZERO AI CLICHÉS: Fail immediately if it contains "I hope this email finds you well", "thrilled", "delve", "testament", "passionate about", "synergy", "excited to apply", or generic filler.
-3. CONCISENESS: Body MUST be 70–120 words and effortless to skim in 10–15 seconds.
-4. FACTUAL ACCURACY: Cross-check EVERY claimed skill, cert, or project strictly against CANDIDATE PROFILE. Fail immediately (score<=5) if anything is hallucinated.
-5. SPECIFICITY: Connects 1 real technical detail from the TARGET ROLE to concrete matching production experience from the candidate's background.
-6. TONE FIT: Confident, warm, peer-to-peer Senior Engineer tone (uses natural contractions like "I've", "I'm"); easy to read and reply to.
+1. ZERO AI TELLS (MOST IMPORTANT): Fail immediately (approved=false, score<=6) if the body contains ANY of:
+   - Any em-dash ("—" or "--")
+   - Dramatic mid-sentence colons ("...caught my eye: I've...")
+   - Copywriter/LLM slogans ("caught my eye", "right in my wheelhouse", "make ... the default", "turning ... into", "hop on a quick call", "delve", "testament", "passionate about", "thrilled", "I hope this email finds you well")
+   - Junior praise of the JD ("I like that it asks...", "I appreciate that the role...")
+   - Stiff robotic "I owned... I built... I hold..." repetition
+2. PLAIN HUMAN GMAIL VOICE: Must read like a real Senior Engineer typed it simply in Gmail in 90 seconds using everyday words (periods, commas, plain verbs).
+3. STRUCTURE & BREVITY: 3 short airy paragraphs separated by blank lines, 65–110 words total (easy to read in 10 seconds).
+4. FACTUAL ACCURACY: Every skill, cert, or project MUST exist verbatim in CANDIDATE PROFILE. Fail immediately (score<=5) if anything is invented.
+5. SPECIFIC RELEVANCE: Connects their actual role/stack to concrete matching work from the candidate's profile.
+6. CLEAN SIGN-OFF: Simple sign-off with LinkedIn & GitHub, no begging, no arrogance.
 
 Approval rule:
-- Set approved=true ONLY if score >= 9 and ALL 6 rubric checks pass cleanly.
-- If approved=false, give short surgical fixes (never ask the writer to bloat the email).
+- Set approved=true ONLY if score >= 9 and ALL 6 checks pass cleanly (especially ZERO AI tells).
+- If approved=false, give short, concrete fixes telling writer-agent to simplify into plain human English.
 - Return strictly JSON: { "approved": boolean, "score": 1-10, "issues": [...], "suggestedFix": "..." }`;
 
 export async function critiqueApplicationEmail(input: {
@@ -30,6 +31,7 @@ export async function critiqueApplicationEmail(input: {
   roundNumber: number;
 }): Promise<{ verdict: CriticVerdict; usage: LlmUsage }> {
   const wordCount = input.draft.body.trim().split(/\s+/).filter(Boolean).length;
+  const hasEmDash = input.draft.body.includes("—") || input.draft.body.includes("--");
 
   const userPrompt = `=== ROUND ${input.roundNumber} REVIEW ===
 === CANDIDATE PROFILE (GROUND TRUTH) ===
@@ -47,7 +49,7 @@ Recipient Type: ${input.job.recipientType}
 Tech Stack: ${input.job.techStack.join(", ")}
 Pain Points: ${input.job.painPoints.join("; ")}
 
-=== DRAFT TO CRITIQUE (wordCount=${wordCount}) ===
+=== DRAFT TO CRITIQUE (wordCount=${wordCount}, hasEmDash=${hasEmDash}) ===
 Subject: ${input.draft.subject}
 Body:
 ${input.draft.body}

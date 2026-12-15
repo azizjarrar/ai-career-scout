@@ -14,6 +14,10 @@ const BANNED_CLICHE_PATTERNS: RegExp[] = [
   /\bsynergy\b/i,
   /\brockstar\b/i,
   /\bgame[- ]changer\b/i,
+  /caught my eye/i,
+  /in my wheelhouse/i,
+  /the default in production/i,
+  /—/,
 ];
 
 export interface EmailGuardrailResult {

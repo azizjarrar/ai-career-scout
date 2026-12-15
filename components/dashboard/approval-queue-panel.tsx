@@ -182,7 +182,7 @@ export function ApprovalQueuePanel({
                 <pre className="mt-2 whitespace-pre-wrap rounded-md border border-rule bg-surface-subtle p-3 font-sans text-sm leading-relaxed text-ink">
                   {email.body}
                   {email.includedAiPs
-                    ? `\n\nP.S. Full transparency — my personal AI agent discovered this role, scored the fit against my Azure/AI Security background, and drafted this note; I personally reviewed and approved it before sending. Architecture & guardrails here if you're curious: ${projectRepoUrl}`
+                    ? `\n\nP.S. Full transparency: my personal AI agent found this opening, checked the fit against my Azure/AI background, and drafted this note. I reviewed and approved it myself before sending. Repo here if you're curious: ${projectRepoUrl}`
                     : ""}
                 </pre>
                 <p className="mt-1.5 text-xs text-ink-soft">

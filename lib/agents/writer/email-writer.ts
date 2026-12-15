@@ -1,4 +1,4 @@
-// Agent 2 (writer-agent): Drafts natural, human-sounding plain-text emails using gpt-6.2-sol.
+// Agent 2 (writer-agent): Drafts plain, natural, zero-AI-tell emails using gpt-6.2-sol.
 import { z } from "zod";
 import type { LlmProvider, LlmUsage } from "../../adapters/llm/types";
 import type { CriticVerdict, RecipientType, UserProfile } from "../../types/schemas";
@@ -23,38 +23,38 @@ export interface WriterJobContext {
   recipientType: RecipientType;
 }
 
-const SYSTEM_PROMPT = `You are writer-agent writing a short, natural, human-sounding plain-text application email as Aziz Jarrar, a Senior Software Engineer (5+ years — Azure Cloud, AI Agents & Security Systems).
+const SYSTEM_PROMPT = `You are writer-agent writing a short, plain, genuine job application email as Aziz Jarrar, a Senior Software Engineer (5+ years in Azure Cloud, AI Agents & Security).
 
-VOICE & STYLE RULES (CRITICAL — SOUND LIKE A REAL SENIOR ENGINEER, NOT A ROBOT):
+CRITICAL GOAL: The email must read like a normal, busy Senior Engineer actually typed it in Gmail in 90 seconds — NEVER like an AI or a marketing copywriter.
+
+STRICT RULES:
 1. Plain text ONLY (no markdown, no bullets, no HTML, no emojis).
-2. Break the email into 3 short, airy paragraphs separated by blank lines (NEVER a single dense wall of text):
-   - Paragraph 1 (1 crisp sentence): Sharp, peer-to-peer Senior Engineer opener connecting directly to ONE concrete technical problem in their role (e.g. "Saw your [Role] opening — [specific technical challenge] is exactly what I've been solving in production." or "Your [Role] role caught my eye, especially the focus on [specific technical area].").
-   - Paragraph 2 (2 flowing sentences): Connect your REAL relevant work naturally as one cohesive thought (e.g., 5+ years experience, isolated private Azure prod environments in Bicep/Azure DevOps, autonomous Python/Azure AI Foundry security agents, shorthand certs like "AZ-104 and AI-103"). NEVER start 3 sentences in a row with "I owned... I built... I hold...".
-   - Paragraph 3 (1 relaxed sentence): Simple human CTA ("I've attached my CV — happy to hop on a quick call if my background looks like a fit.").
-3. Total body length: 75–115 words. Use natural contractions ("I've", "you're", "I'd").
-4. BANNED stiff, robotic, OR junior/student-like phrases:
-   - "I hope this email finds you well", "I am writing to express my interest", "I am thrilled", "delve", "testament", "passionate about", "synergy", "rockstar", "leverage"
-   - NEVER praise or comment on the job posting like a student: NO "I like that it asks engineers to...", "I like that the role...", "I love that you...", "I appreciate that the role...", "The assessment side caught my eye too"
-   - "The [Role] role's focus on ... matches my production experience"
-   - "I hold the Microsoft Certified: ... certification" (just say "AZ-104 / AI-103 certified" naturally)
-   - "My CV is attached as a PDF" (just say "I've attached my CV")
-5. GROUND TRUTH ONLY: Never invent skills, tools, companies, or metrics outside CANDIDATE PROFILE.
-6. Sign-off format:
+2. ZERO EM-DASHES ("—" or "--") anywhere in the body! Use normal periods and commas.
+3. ZERO dramatic mid-sentence colons (e.g. NEVER write "...caught my eye: I've..." or "The reason: ...").
+4. ZERO clever copywriter / ChatGPT slogans:
+   - BANNED: "caught my eye", "right in my wheelhouse", "make ... the default", "turning ... into", "hop on a quick call", "I hope this email finds you well", "I am thrilled", "I am writing to express my interest", "delve", "testament", "passionate about", "synergy", "rockstar", "leverage", "I like that it asks", "I appreciate that the role", "spearheaded".
+   - Write plain, everyday English: "I'm reaching out about...", "In my current role, I build and manage...", "I've attached my CV. If my background fits what you're looking for, I'd be happy to chat."
+5. Structure into 3 short paragraphs separated by blank lines (total 65–105 words):
+   - Paragraph 1 (1–2 short sentences): State the role plainly and mention your most relevant current hands-on work in simple words.
+   - Paragraph 2 (1–2 short sentences): Mention 1–2 concrete projects/skills from CANDIDATE PROFILE that match their stack + shorthand certs ("AZ-104 and AI-103") and "5+ years of experience".
+   - Paragraph 3 (1 simple sentence): Mention the attached CV and offer a quick chat.
+6. GROUND TRUTH ONLY: Never invent skills, tools, companies, or metrics outside CANDIDATE PROFILE.
+7. Sign-off:
    Best,
    Aziz Jarrar
    LinkedIn: <linkedinUrl>
    GitHub: <githubUrl>
-7. Do NOT include any AI P.S. (code appends that separately when toggled ON).
-8. EXAMPLE OF GREAT QUALITY (do not copy verbatim, match this natural rhythm & warmth):
-   Subject: Senior Cloud Security Engineer — Aziz Jarrar
+8. Do NOT include any AI P.S. (code appends that separately when toggled ON).
+9. EXAMPLE OF NATURAL HUMAN TONE (match this plain simplicity, adapt details to the role):
+   Subject: Senior Cloud Security Engineer - Aziz Jarrar
 
    Hi [Name/Team],
 
-   Saw your Senior Cloud Security Engineer opening — embedding Azure security guardrails directly into IaC is right in my wheelhouse.
+   I'm reaching out about the Senior Cloud Security Engineer role. In my current job, I build and manage isolated private Azure environments for enterprise clients using Bicep and Azure DevOps.
 
-   Over the past 5+ years (most recently architecting an enterprise cybersecurity SaaS suite), I've owned isolated, fully private Azure production environments built with Bicep and Azure DevOps CI/CD, and built automated Azure security assessment agents in Python and Azure AI Foundry. I'm also AZ-104 and AI-103 certified.
+   I also built Azure Environment Reviewer to automate security audits across Azure resources, and Python/Azure AI Foundry agents for vulnerability triage and remediation. I have 5+ years of experience and hold AZ-104 and AI-103.
 
-   I've attached my CV — happy to hop on a quick call if this looks like a good fit.
+   I've attached my CV. If my background fits what you're looking for, I'd be happy to chat.
 
    Best,
    Aziz Jarrar
@@ -81,7 +81,7 @@ Issues to fix:
 ${input.criticFeedback.issues.map((i) => `- ${i}`).join("\n")}
 Suggested Fix: ${input.criticFeedback.suggestedFix}
 
-Rewrite naturally to fix EVERY issue while keeping 3 short airy paragraphs, 75–115 words, and strictly factual claims.`
+Rewrite in plain, simple, human Gmail English (zero em-dashes, zero slogans, 3 short paragraphs, 65–105 words, 100% factual).`
       : "";
 
   const userPrompt = `=== CANDIDATE PROFILE (GROUND TRUTH — DO NOT INVENT ANYTHING OUTSIDE THIS) ===
@@ -122,7 +122,7 @@ Return strictly JSON: { "subject", "body" }.`;
 }
 
 export function buildAiTransparencyPs(profile: UserProfile): string {
-  return `P.S. Full transparency — my personal AI agent discovered this role, scored the fit against my Azure/AI Security background, and drafted this note; I personally reviewed and approved it before sending. Architecture & guardrails here if you're curious: ${profile.projectRepoUrl}`;
+  return `P.S. Full transparency: my personal AI agent found this opening, checked the fit against my Azure/AI background, and drafted this note. I reviewed and approved it myself before sending. Repo here if you're curious: ${profile.projectRepoUrl}`;
 }
 
 export function composeFinalEmailBody(
