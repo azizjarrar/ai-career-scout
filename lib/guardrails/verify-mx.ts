@@ -26,6 +26,21 @@ const BLOCKED_LOCAL_PARTS = new Set([
   "webmaster",
   "admin",
   "unsubscribe",
+  "onvousrepond",
+  "freelancer",
+  "freelancers",
+  "service",
+  "services",
+  "kundenservice",
+  "customerservice",
+  "customer-service",
+  "customercare",
+  "client",
+  "clients",
+  "feedback",
+  "orders",
+  "invoices",
+  "accounting",
 ]);
 
 const BLOCKED_DOMAINS = new Set([

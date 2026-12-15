@@ -18,5 +18,5 @@
   "followUpAfterBusinessDays": 6,
   "includeAiPsForTechnical": true,
   "includeAiPsForHr": false,
-  "dryRun": true
+  "dryRun": false
 }

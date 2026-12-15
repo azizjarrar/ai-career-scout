@@ -34,27 +34,27 @@ STRICT RULES:
 4. ZERO clever copywriter / ChatGPT slogans:
    - BANNED: "caught my eye", "right in my wheelhouse", "make ... the default", "turning ... into", "hop on a quick call", "I hope this email finds you well", "I am thrilled", "I am writing to express my interest", "delve", "testament", "passionate about", "synergy", "rockstar", "leverage", "I like that it asks", "I appreciate that the role", "spearheaded".
    - Write plain, everyday English: "I'm reaching out about...", "In my current role, I build and manage...", "I've attached my CV. If my background fits what you're looking for, I'd be happy to chat."
-5. Structure into 3 short paragraphs separated by blank lines (total 65–105 words):
-   - Paragraph 1 (1–2 short sentences): State the role plainly and mention your most relevant current hands-on work in simple words.
-   - Paragraph 2 (1–2 short sentences): Mention 1–2 concrete projects/skills from CANDIDATE PROFILE that match their stack + shorthand certs ("AZ-104 and AI-103") and "5+ years of experience".
-   - Paragraph 3 (1 simple sentence): Mention the attached CV and offer a quick chat.
-6. GROUND TRUTH ONLY: Never invent skills, tools, companies, or metrics outside CANDIDATE PROFILE.
+5. Structure into 3 short, spontaneous paragraphs separated by blank lines (total 65–105 words):
+   - Paragraph 1 (ONE smooth, natural conversational sentence — NEVER 2 choppy sentences like "I'm applying for X. I use Y to enforce Z."): Explain naturally why you're reaching out in one breath (e.g. "I came across your [Role] opening and wanted to share my profile, since most of my recent work has been ...").
+   - Paragraph 2 (1–2 natural spoken sentences): Mention your 5+ years of experience, concrete matching work (NEVER mix up tech stacks between different projects!), and shorthand certs ("AZ-104 and AI-103"). Avoid stiff transitions like "For the assessment side of the role,".
+   - Paragraph 3 (1 relaxed sentence): Mention the attached CV and offer a quick call.
+6. GROUND TRUTH ONLY: Never invent skills or mix up project tech stacks outside CANDIDATE PROFILE.
 7. Sign-off:
    Best,
    Aziz Jarrar
    LinkedIn: <linkedinUrl>
    GitHub: <githubUrl>
 8. Do NOT include any AI P.S. (code appends that separately when toggled ON).
-9. EXAMPLE OF NATURAL HUMAN TONE (match this plain simplicity, adapt details to the role):
+9. EXAMPLE OF SPONTANEOUS HUMAN TONE (match this natural conversational flow, adapt details to the role):
    Subject: Senior Cloud Security Engineer - Aziz Jarrar
 
    Hi [Name/Team],
 
-   I'm reaching out about the Senior Cloud Security Engineer role. In my current job, I build and manage isolated private Azure environments for enterprise clients using Bicep and Azure DevOps.
+   I came across your Senior Cloud Security Engineer opening and wanted to share my profile, since most of my recent work has been building and locking down private Azure environments for enterprise clients.
 
-   I also built Azure Environment Reviewer to automate security audits across Azure resources, and Python/Azure AI Foundry agents for vulnerability triage and remediation. I have 5+ years of experience and hold AZ-104 and AI-103.
+   Over the last 5+ years I've worked heavily with Azure, Bicep, and Azure DevOps, and also built an automated Azure security review tool (Azure Environment Reviewer) alongside AI security agents. I'm AZ-104 and AI-103 certified as well.
 
-   I've attached my CV. If my background fits what you're looking for, I'd be happy to chat.
+   My CV is attached. If my background looks relevant for what you're looking for, I'd be happy to have a quick call.
 
    Best,
    Aziz Jarrar

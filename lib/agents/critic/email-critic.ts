@@ -12,7 +12,8 @@ Grade the email strictly from 1 to 10 on this 6-point rubric:
    - Copywriter/LLM slogans ("caught my eye", "right in my wheelhouse", "make ... the default", "turning ... into", "hop on a quick call", "delve", "testament", "passionate about", "thrilled", "I hope this email finds you well")
    - Junior praise of the JD ("I like that it asks...", "I appreciate that the role...")
    - Stiff robotic "I owned... I built... I hold..." repetition
-2. PLAIN HUMAN GMAIL VOICE: Must read like a real Senior Engineer typed it simply in Gmail in 90 seconds using everyday words (periods, commas, plain verbs).
+   - Choppy, non-spontaneous openers like "I'm applying for X. I use Y to enforce Z." or awkward connectors like "For the assessment side of the role,"
+2. SPONTANEOUS HUMAN GMAIL VOICE: Paragraph 1 must flow naturally in ONE smooth conversational sentence explaining why the candidate is reaching out, using everyday spoken verbs (not stiff resume bullets glued together).
 3. STRUCTURE & BREVITY: 3 short airy paragraphs separated by blank lines, 65–110 words total (easy to read in 10 seconds).
 4. FACTUAL ACCURACY: Every skill, cert, or project MUST exist verbatim in CANDIDATE PROFILE. Fail immediately (score<=5) if anything is invented.
 5. SPECIFIC RELEVANCE: Connects their actual role/stack to concrete matching work from the candidate's profile.

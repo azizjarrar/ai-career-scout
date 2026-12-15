@@ -24,10 +24,11 @@ export interface ResearchedContact {
 }
 
 const classificationSchema = z.object({
-  bestEmail: z.string().email(),
+  bestEmail: z.string().email().nullable(),
   name: z.string().nullable().optional(),
   roleTitle: z.string().nullable().optional(),
-  recipientType: z.enum(["TECHNICAL", "HR"]),
+  recipientType: z.enum(["TECHNICAL", "HR"]).default("HR"),
+  rejectReason: z.string().nullable().optional(),
 });
 
 const HIRING_LOCAL_HINTS = [
@@ -234,14 +235,16 @@ export async function researchVerifiedContact(input: {
 
   const res = await input.llm.completeJson(
     {
-      systemPrompt: `You classify verified hiring email contacts for a Senior Azure/AI/Security job application.
-CRITICAL: bestEmail MUST be copied verbatim from the provided list — NEVER invent or modify an email.
-Ranking preference:
-1. Direct CTO / VP Eng / Engineering Manager / Founder / Tech Recruiter personal email
-2. Dedicated hiring inbox (careers@, jobs@, talent@, recruiting@, hr@)
-3. General inbox (hello@, contact@, info@) ONLY if no better option exists
-Set recipientType="TECHNICAL" for CTO, VP Eng, Engineering Manager, Founder, or Tech Lead; otherwise "HR".
-Return strict JSON: { "bestEmail", "name", "roleTitle", "recipientType" }`,
+      systemPrompt: `You strictly filter and classify verified email contacts for a Senior Azure/AI/Security job application.
+CRITICAL RULES:
+1. bestEmail MUST be copied verbatim from the provided list OR set to null if NONE of the emails are appropriate for a job application.
+2. REJECT (set bestEmail=null) any customer-service, product-support, marketplace, sales, or unrelated inboxes (e.g. "onvousrepond@", "freelancer@", "service@", "support@", "clients@") AND reject generic "info@" at large enterprises (>500 employees).
+3. ACCEPT only:
+   - Direct CTO / VP Eng / Engineering Manager / Founder / Tech Recruiter personal email
+   - Dedicated hiring inbox (careers@, jobs@, talent@, recruiting@, hr@, hiring@, people@, apply@)
+   - Small-company/recruitment-agency general inbox ONLY if it clearly accepts job applications.
+4. Set recipientType="TECHNICAL" for CTO, VP Eng, Engineering Manager, Founder, or Tech Lead; otherwise "HR".
+Return strict JSON: { "bestEmail": string | null, "name": string | null, "roleTitle": string | null, "recipientType": "TECHNICAL" | "HR", "rejectReason": string | null }`,
       userPrompt: `Company: ${input.companyName} (${domain})\nRole: ${input.jobTitle}\n\nVerified Candidates:\n${listText}`,
       temperature: 0,
       maxTokens: 250,
@@ -249,9 +252,14 @@ Return strict JSON: { "bestEmail", "name", "roleTitle", "recipientType" }`,
     classificationSchema
   );
 
-  const chosen =
-    verifiedCandidates.find((c) => c.email === res.data.bestEmail.toLowerCase()) ??
-    verifiedCandidates[0]!;
+  if (!res.data.bestEmail) {
+    return { contact: null, searchCallsUsed, usage: res.usage };
+  }
+
+  const chosen = verifiedCandidates.find((c) => c.email === res.data.bestEmail!.toLowerCase());
+  if (!chosen) {
+    return { contact: null, searchCallsUsed, usage: res.usage };
+  }
 
   return {
     contact: {
