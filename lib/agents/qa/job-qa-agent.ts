@@ -19,7 +19,17 @@ const MAX_HISTORY_MESSAGES = 24;
 const MAX_JOB_DESCRIPTION_CHARS = 4000;
 
 function buildProfileBlock(profile: UserProfile): string {
-  return `=== CANDIDATE PROFILE (STRICT GROUND TRUTH — NEVER INVENT FACTS OUTSIDE THIS) ===
+  const aiProjectsBlock =
+    profile.aiProjectsKnowledge && profile.aiProjectsKnowledge.length > 0
+      ? `\n\n=== DEEP AI ENGINEERING PORTFOLIO (REAL PRODUCTION SYSTEMS BUILT BY CANDIDATE) ===\n${profile.aiProjectsKnowledge
+          .map(
+            (proj, idx) =>
+              `${idx + 1}. ${proj.name} (${proj.role})\n   Stack: ${proj.stack.join(", ")}\n   Summary: ${proj.summary}\n   Concrete Architecture & Engineering Details:\n${proj.technicalDetails.map((d) => `   - ${d}`).join("\n")}`
+          )
+          .join("\n\n")}`
+      : "";
+
+  return `=== CANDIDATE PROFILE (PRIMARY GROUND TRUTH) ===
 Name: ${profile.fullName}
 Headline: ${profile.headline}
 Location: ${profile.location}
@@ -34,7 +44,7 @@ Key Highlights:
 ${profile.keyHighlights.map((h) => `- ${h}`).join("\n")}
 LinkedIn: ${profile.linkedinUrl}
 GitHub: ${profile.githubUrl}
-Personal Agent Repo: ${profile.projectRepoUrl}`;
+Personal Agent Repo: ${profile.projectRepoUrl}${aiProjectsBlock}`;
 }
 
 function buildJobBlock(job: QaJobContext | null, customContext: string): string {
@@ -82,7 +92,12 @@ ${buildProfileBlock(profile)}
 ${buildJobBlock(job, customContext)}
 
 STRICT RULES:
-1. GROUND TRUTH ONLY: Never invent companies, degrees, certifications, years of experience, or metrics that are not in the candidate profile or stated by the user in this conversation. If a question asks for personal logistics not in the profile (e.g., exact salary number, exact notice period, visa status details), give a smart template answer with a clear [bracketed placeholder] or ask/note what to fill in.
+1. 80/20 GROUNDING & SENIOR FRAMING:
+   - Base ~80% of every answer directly on the real systems, tools, guardrails, and cloud architectures in CANDIDATE PROFILE and DEEP AI ENGINEERING PORTFOLIO (be concrete: name real patterns like multi-round tool-calling loops, server-side tenant isolation, RBAC tool gating, deterministic validation + adversarial second-AI reviewer loops, multimodal vision/PDF handling, private-endpoint Azure AI Foundry Bicep IaC, and AI FinOps token attribution).
+   - Use the remaining ~20% to polish narrative flow, frame engineering impact at a confident Senior level, and bridge smoothly to closely adjacent concepts mentioned in the job description (e.g., connecting custom agent orchestration, state recovery, guardrails, and observability directly to enterprise agentic/LLMOps workflows).
+   - NEVER fabricate fake companies, fake degrees, fake certifications, or claim years of production ownership on a completely unrelated stack the candidate could not defend in a live technical interview.
+   - CONFIDENTIALITY: Never mention private customer/client names or internal company secrets; refer to them generically (e.g. "enterprise MSSP clients" or "multi-tenant cybersecurity SaaS platform").
+   - For personal logistics not in the profile (exact salary target, exact notice period, visa specifics), provide a clean template with a clear [bracketed placeholder].
 2. NATURAL HUMAN VOICE: Write like a calm, experienced Senior Engineer typing directly into an application box or email.
    - ZERO em-dashes ("—" or "--"). Use normal commas and periods.
    - ZERO ChatGPT clichés ("I am thrilled", "delve", "testament", "spearheaded", "passionate about", "synergy", "rockstar", "leverage", "caught my eye", "right in my wheelhouse", "I hope this finds you well").

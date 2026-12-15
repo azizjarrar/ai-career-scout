@@ -1,6 +1,16 @@
 // Shared Zod schemas and TypeScript domain types for config, agents, and pipelines.
 import { z } from "zod";
 
+export const aiProjectKnowledgeSchema = z.object({
+  name: z.string().min(1),
+  role: z.string().min(1),
+  stack: z.array(z.string()).min(1),
+  summary: z.string().min(1),
+  technicalDetails: z.array(z.string()).min(1),
+});
+
+export type AiProjectKnowledge = z.infer<typeof aiProjectKnowledgeSchema>;
+
 export const profileSchema = z.object({
   fullName: z.string().min(1),
   email: z.string().email(),
@@ -18,6 +28,7 @@ export const profileSchema = z.object({
   targetRegions: z.array(z.string()).min(1),
   targetSearchCountries: z.array(z.string().length(2)).min(1),
   keyHighlights: z.array(z.string()).min(1),
+  aiProjectsKnowledge: z.array(aiProjectKnowledgeSchema).optional(),
   blacklistedCompanies: z.array(z.string()),
   dealbreakers: z.array(z.string()),
 });

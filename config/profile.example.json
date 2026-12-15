@@ -43,6 +43,18 @@
     "Owned production cloud operations and architected isolated private Microsoft Azure environments using Bicep (IaC) and Azure DevOps CI/CD.",
     "Built autonomous conversational and scheduled AI security agents using Python, Azure AI Foundry, and LLM tool-calling."
   ],
+  "aiProjectsKnowledge": [
+    {
+      "name": "Example Production AI Agent",
+      "role": "Lead AI & Cloud Engineer",
+      "stack": ["Azure AI Foundry", "Node.js", "PostgreSQL", "Bicep"],
+      "summary": "Built a multi-tool conversational AI agent with RBAC permissions, token budgets, and prompt-injection guardrails.",
+      "technicalDetails": [
+        "Implemented multi-round tool-calling loop with per-turn output budgets and graceful degradation.",
+        "Enforced server-side tenant isolation and per-tool RBAC checks."
+      ]
+    }
+  ],
   "blacklistedCompanies": ["current-employer.com"],
   "dealbreakers": [
     "Requires US citizenship or US-only security clearance",
