@@ -10,6 +10,7 @@ interface JobsPanelProps {
   busy: boolean;
   onMarkJobStatus: (jobId: number, status: "DONE" | "MANUAL_APPLY") => Promise<void>;
   onMarkAllDone: (filterStatus: string) => Promise<void>;
+  onAskAgent: (jobId: number) => Promise<void>;
 }
 
 const FILTER_OPTIONS = [
@@ -28,6 +29,7 @@ export function JobsPanel({
   busy,
   onMarkJobStatus,
   onMarkAllDone,
+  onAskAgent,
 }: JobsPanelProps) {
   const [filter, setFilter] = useState<string>("ALL");
 
@@ -138,25 +140,35 @@ export function JobsPanel({
                     <StatusBadge label={job.status} />
                   </td>
                   <td className="px-4 py-3 text-right">
-                    {job.status === "DONE" ? (
+                    <div className="flex items-center justify-end gap-1.5">
                       <button
                         type="button"
                         disabled={busy}
-                        onClick={() => void onMarkJobStatus(job.id, "MANUAL_APPLY")}
-                        className="rounded-md border border-rule bg-surface px-2.5 py-1 text-xs font-medium text-ink-soft hover:text-ink disabled:opacity-50"
+                        onClick={() => void onAskAgent(job.id)}
+                        className="rounded-md border border-brand bg-brand-soft px-2.5 py-1 text-xs font-medium text-brand disabled:opacity-50"
                       >
-                        Undo
+                        Ask Agent
                       </button>
-                    ) : (
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => void onMarkJobStatus(job.id, "DONE")}
-                        className="rounded-md border border-rule bg-surface px-2.5 py-1 text-xs font-medium text-ink hover:border-brand hover:text-brand disabled:opacity-50"
-                      >
-                        Mark Done
-                      </button>
-                    )}
+                      {job.status === "DONE" ? (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void onMarkJobStatus(job.id, "MANUAL_APPLY")}
+                          className="rounded-md border border-rule bg-surface px-2.5 py-1 text-xs font-medium text-ink-soft hover:text-ink disabled:opacity-50"
+                        >
+                          Undo
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void onMarkJobStatus(job.id, "DONE")}
+                          className="rounded-md border border-rule bg-surface px-2.5 py-1 text-xs font-medium text-ink hover:border-brand hover:text-brand disabled:opacity-50"
+                        >
+                          Mark Done
+                        </button>
+                      )}
+                    </div>
                   </td>
                 </tr>
               ))}

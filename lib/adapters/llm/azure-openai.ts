@@ -1,6 +1,13 @@
 // Microsoft Foundry / Azure OpenAI chat completion adapter with Zod JSON retries and cost tracking.
 import type { z } from "zod";
-import type { LlmJsonResult, LlmPromptInput, LlmProvider, LlmTextResult, LlmUsage } from "./types";
+import type {
+  LlmChatInput,
+  LlmJsonResult,
+  LlmPromptInput,
+  LlmProvider,
+  LlmTextResult,
+  LlmUsage,
+} from "./types";
 
 interface AzureOpenAiConfig {
   endpoint: string;
@@ -57,32 +64,29 @@ export class AzureOpenAiAdapter implements LlmProvider {
     };
   }
 
-  private async requestCompletion(
-    input: LlmPromptInput,
-    jsonMode: boolean
+  private async requestMessages(
+    messages: Array<{ role: "system" | "user" | "assistant"; content: string }>,
+    options: { temperature?: number; maxTokens?: number; jsonMode: boolean }
   ): Promise<LlmTextResult> {
     const isReasoningSeries = /^(gpt-6|gpt-5|o[1-9])/i.test(this.modelName);
     // Reasoning models count internal thinking tokens inside max_completion_tokens;
     // keep a safe floor and use low reasoning effort for fast structured calls.
     const maxCompletionTokens = isReasoningSeries
-      ? Math.max(input.maxTokens ?? 2500, 2500)
-      : (input.maxTokens ?? 1500);
+      ? Math.max(options.maxTokens ?? 2500, 2500)
+      : (options.maxTokens ?? 1500);
 
     const body: Record<string, unknown> = {
       model: this.modelName,
-      messages: [
-        { role: "system", content: input.systemPrompt },
-        { role: "user", content: input.userPrompt },
-      ],
+      messages,
       max_completion_tokens: maxCompletionTokens,
     };
 
     if (isReasoningSeries) {
       body.reasoning_effort = "low";
-    } else if (typeof input.temperature === "number") {
-      body.temperature = input.temperature;
+    } else if (typeof options.temperature === "number") {
+      body.temperature = options.temperature;
     }
-    if (jsonMode) {
+    if (options.jsonMode) {
       body.response_format = { type: "json_object" };
     }
 
@@ -125,8 +129,31 @@ export class AzureOpenAiAdapter implements LlmProvider {
     }
   }
 
+  private async requestCompletion(
+    input: LlmPromptInput,
+    jsonMode: boolean
+  ): Promise<LlmTextResult> {
+    return this.requestMessages(
+      [
+        { role: "system", content: input.systemPrompt },
+        { role: "user", content: input.userPrompt },
+      ],
+      { temperature: input.temperature, maxTokens: input.maxTokens, jsonMode }
+    );
+  }
+
   async completeText(input: LlmPromptInput): Promise<LlmTextResult> {
     return this.requestCompletion(input, false);
+  }
+
+  async completeChat(input: LlmChatInput): Promise<LlmTextResult> {
+    return this.requestMessages(
+      [
+        { role: "system", content: input.systemPrompt },
+        ...input.messages.map((m) => ({ role: m.role, content: m.content })),
+      ],
+      { temperature: input.temperature, maxTokens: input.maxTokens, jsonMode: false }
+    );
   }
 
   async completeJson<T>(

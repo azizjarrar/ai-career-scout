@@ -34,6 +34,8 @@ export async function getDashboardSnapshot() {
     sentCount,
     repliedCount,
     costAgg,
+    chatCostAgg,
+    chatThreadsCount,
     pendingEmails,
     recentJobs,
     recentRuns,
@@ -63,6 +65,14 @@ export async function getDashboardSnapshot() {
         searchCallsUsed: true,
       },
     }),
+    db.chatMessage.aggregate({
+      _sum: {
+        inputTokens: true,
+        outputTokens: true,
+        estimatedCostUsd: true,
+      },
+    }),
+    db.chatThread.count(),
     db.outreachEmail.findMany({
       where: { status: { in: ["DRAFT", "PENDING_APPROVAL", "APPROVED", "FOLLOW_UP_PENDING"] } },
       include: {
@@ -146,10 +156,18 @@ export async function getDashboardSnapshot() {
       repliedCount,
       emailsSentToday,
       searchCallsToday,
+      chatThreadsCount,
       totalSearchCalls: costAgg._sum.searchCallsUsed ?? 0,
-      totalInputTokens: costAgg._sum.llmInputTokens ?? 0,
-      totalOutputTokens: costAgg._sum.llmOutputTokens ?? 0,
-      totalEstimatedCostUsd: Number((costAgg._sum.estimatedCostUsd ?? 0).toFixed(4)),
+      totalInputTokens:
+        (costAgg._sum.llmInputTokens ?? 0) + (chatCostAgg._sum.inputTokens ?? 0),
+      totalOutputTokens:
+        (costAgg._sum.llmOutputTokens ?? 0) + (chatCostAgg._sum.outputTokens ?? 0),
+      totalEstimatedCostUsd: Number(
+        (
+          (costAgg._sum.estimatedCostUsd ?? 0) +
+          (chatCostAgg._sum.estimatedCostUsd ?? 0)
+        ).toFixed(4)
+      ),
     },
     pendingEmails: pendingEmails.map((e) => ({
       id: e.id,

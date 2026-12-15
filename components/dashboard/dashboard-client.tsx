@@ -4,12 +4,13 @@
 import { useCallback, useEffect, useState } from "react";
 import type { DashboardSnapshot } from "@/lib/db/repositories/dashboard-repo";
 import { ApprovalQueuePanel } from "./approval-queue-panel";
+import { JobQaPanel } from "./job-qa-panel";
 import { JobsPanel } from "./jobs-panel";
 import { RunsPanel } from "./runs-panel";
 import { StatCard } from "./stat-card";
 import { StatusBadge } from "./status-badge";
 
-type TabId = "queue" | "jobs" | "runs" | "system";
+type TabId = "queue" | "jobs" | "qa" | "runs" | "system";
 
 interface DashboardClientProps {
   initialData: DashboardSnapshot;
@@ -26,6 +27,7 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
   const [draftBusy, setDraftBusy] = useState(false);
   const [sendBusy, setSendBusy] = useState(false);
   const [jobsBusy, setJobsBusy] = useState(false);
+  const [activeQaThreadId, setActiveQaThreadId] = useState<number | null>(null);
   const [bannerMessage, setBannerMessage] = useState<string | null>(null);
   const [busyEmailId, setBusyEmailId] = useState<number | null>(null);
 
@@ -226,6 +228,25 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
       const payload = (await res.json()) as { updatedCount?: number };
       setBannerMessage(`Marked ${payload.updatedCount ?? 0} job(s) as DONE.`);
       await refresh();
+    } finally {
+      setJobsBusy(false);
+    }
+  }
+
+  async function handleAskAgentForJob(jobId: number) {
+    setJobsBusy(true);
+    try {
+      const res = await fetch("/api/chat/threads", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ jobId, reuseExistingForJob: true }),
+      });
+      if (res.ok) {
+        const payload = (await res.json()) as { thread: { id: number } };
+        setActiveQaThreadId(payload.thread.id);
+        setTab("qa");
+        await refresh();
+      }
     } finally {
       setJobsBusy(false);
     }
@@ -432,6 +453,7 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
           [
             { id: "queue", label: `Approval Queue (${data.pendingEmails.length})` },
             { id: "jobs", label: `Jobs (${data.recentJobs.length})` },
+            { id: "qa", label: `Job Q&A (${data.stats.chatThreadsCount})` },
             { id: "runs", label: `Runs & AI Cost (${data.recentRuns.length})` },
             { id: "system", label: "Agents, Schedule & Guardrails" },
           ] as const
@@ -470,6 +492,15 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
             busy={jobsBusy}
             onMarkJobStatus={handleMarkJobStatus}
             onMarkAllDone={handleMarkAllDone}
+            onAskAgent={handleAskAgentForJob}
+          />
+        ) : null}
+
+        {tab === "qa" ? (
+          <JobQaPanel
+            jobs={data.recentJobs}
+            initialThreadId={activeQaThreadId}
+            onThreadCountChange={() => void refresh()}
           />
         ) : null}
 

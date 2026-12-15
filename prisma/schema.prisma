@@ -60,6 +60,7 @@ model Job {
   searchQuery   SearchQuery?   @relation(fields: [searchQueryId], references: [id], onDelete: SetNull)
   contacts      Contact[]
   outreachEmail OutreachEmail?
+  chatThreads   ChatThread[]
 
   @@index([status])
   @@index([matchScore])
@@ -155,4 +156,36 @@ model WorkerStatus {
   lastDraftingAt    DateTime?
   lastReplyCheckAt  DateTime?
   updatedAt         DateTime  @updatedAt
+}
+
+model ChatThread {
+  id            Int           @id @default(autoincrement())
+  title         String
+  jobId         Int?
+  customContext String        @default("")
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  job      Job?          @relation(fields: [jobId], references: [id], onDelete: SetNull)
+  messages ChatMessage[]
+
+  @@index([updatedAt])
+  @@index([jobId])
+}
+
+model ChatMessage {
+  id               Int        @id @default(autoincrement())
+  threadId         Int
+  // user | assistant
+  role             String
+  content          String
+  model            String?
+  inputTokens      Int        @default(0)
+  outputTokens     Int        @default(0)
+  estimatedCostUsd Float      @default(0)
+  createdAt        DateTime   @default(now())
+
+  thread ChatThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+
+  @@index([threadId, createdAt])
 }

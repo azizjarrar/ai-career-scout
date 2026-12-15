@@ -65,6 +65,7 @@ flowchart TD
 | **`scout-agent`** | Job discovery, snippet triage, JD extraction, match scoring (`0–100`), contact research & MX verification | **`gpt-6-luna`** | Global Standard *(fast/cheap: \$0.10/\$0.50 per 1M)* |
 | **`writer-agent`** | Hyper-personalized ≤ 120-word plain-text email drafting + recipient-aware AI P.S. | **`gpt-6.2-sol`** | Global Standard *(strong: \$2.00/\$10.00 per 1M)* |
 | **`critic-agent`** | Skeptical CTO adversarial reviewer (strict JSON rubric, fact-check vs `profile.json`, max 3 rounds, early exit ≥ 9/10) | **`gpt-6.2-sol`** | Global Standard *(strong: \$2.00/\$10.00 per 1M)* |
+| **`job-qa-agent`** | Interactive Job Q&A assistant with SQLite-persisted multi-turn conversation history, grounded in `profile.json`, optional linked `Job` JD, and custom notes | **`gpt-6.2-sol`** | Global Standard *(strong: \$2.00/\$10.00 per 1M)* |
 
 ### Agent 1 — `scout-agent` (Scout & Researcher)
 * **Sole Responsibility:** Discover fresh, high-fit job openings, extract clean structured data, score relevance against `config/profile.json`, find and verify a real hiring email, and persist everything in SQLite.
@@ -234,6 +235,30 @@ erDiagram
         string summaryJson
         datetime startedAt
         datetime finishedAt
+    }
+
+    ChatThread ||--o{ ChatMessage : contains
+    Job ||--o{ ChatThread : context_for
+
+    ChatThread {
+        int id PK
+        string title
+        int jobId FK
+        string customContext
+        datetime createdAt
+        datetime updatedAt
+    }
+
+    ChatMessage {
+        int id PK
+        int threadId FK
+        string role
+        string content
+        string model
+        int inputTokens
+        int outputTokens
+        float estimatedCostUsd
+        datetime createdAt
     }
 ```
 
@@ -454,3 +479,4 @@ F:\applyjobs\
 | 2026-12-15 | v1.14 | Added free Hacker News "Who is hiring?" direct-email collector (`hn-collector.ts`, 0 Serper credits), tilted `query-planner.ts` to 55% direct-email European posts, broadened `contact-researcher.ts` (brand-domain matching + `/`, `/jobs`, `/contact-us`, `/impressum`, `/mentions-legales`), added `POST /api/runs/enrich` (`Find Emails` button), and excluded manual triggers (`MANUAL_DISCOVERY` / `MANUAL_ENRICH`) from the scheduled daily Serper cap. |
 | 2026-12-15 | v1.15 | Hardened `contact-researcher.ts` and `verify-mx.ts` to reject customer-service/marketplace inboxes (`onvousrepond@`, `freelancer@`, `service@`, etc. -> `bestEmail: null`), upgraded `writer-agent` & `critic-agent` to spontaneous conversational 1-sentence openers, and made `.env` `DRY_RUN` the single environment switch (`settings.json` `dryRun: false`). |
 | 2026-12-15 | v1.16 | Added `DONE` job status with individual (`Mark Done` / `Undo`) and bulk (`Mark All Done`) controls via `POST /api/jobs/status` in `jobs-panel.tsx` (preserving `SENT` / `REPLIED` history). |
+| 2026-12-15 | v1.17 | Added interactive **Job Q&A** tab (`job-qa-panel.tsx`) backed by `job-qa-agent` (`lib/agents/qa/job-qa-agent.ts`), multi-turn `LlmProvider.completeChat`, SQLite persistence (`ChatThread` & `ChatMessage` via `chat-repo.ts`), `/api/chat/threads` endpoints, 1-click `Ask Agent` from any job row, and automatic inclusion of chat token cost in total AI cost. |

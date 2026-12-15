@@ -26,9 +26,22 @@ export interface LlmPromptInput {
   maxTokens?: number;
 }
 
+export interface LlmChatMessage {
+  role: "user" | "assistant";
+  content: string;
+}
+
+export interface LlmChatInput {
+  systemPrompt: string;
+  messages: LlmChatMessage[];
+  temperature?: number;
+  maxTokens?: number;
+}
+
 export interface LlmProvider {
   readonly modelName: string;
   completeText(input: LlmPromptInput): Promise<LlmTextResult>;
+  completeChat(input: LlmChatInput): Promise<LlmTextResult>;
   completeJson<T>(
     input: LlmPromptInput,
     schema: z.ZodType<T, z.ZodTypeDef, unknown>
