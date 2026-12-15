@@ -1,8 +1,9 @@
 // Orchestrates Agent 1 (scout-agent): Query Plan -> Serper -> Triage -> Score -> Contact + MX.
 import { createLlmRegistry } from "../adapters/llm/create-llm";
 import { SerperSearchAdapter } from "../adapters/search/serper";
-import { analyzeAndScoreJob } from "../agents/scout/job-analyzer";
 import { researchVerifiedContact } from "../agents/scout/contact-researcher";
+import { collectHnDirectEmailJobs } from "../agents/scout/hn-collector";
+import { analyzeAndScoreJob } from "../agents/scout/job-analyzer";
 import { planSearchQueries, toSearchTimeRange } from "../agents/scout/query-planner";
 import { triageSearchSnippets } from "../agents/scout/snippet-triage";
 import { loadAppSettings, loadUserProfile } from "../config/load-config";
@@ -35,6 +36,7 @@ export interface DiscoveryRunOptions {
   maxQueriesOverride?: number;
   maxPagesOverride?: number;
   ignorePause?: boolean;
+  isManual?: boolean;
 }
 
 export interface DiscoveryRunSummary {
@@ -67,16 +69,20 @@ export async function runDiscovery(
     throw new Error("Worker is currently paused.");
   }
 
+  const isManual = Boolean(options.isManual);
   const usedToday = await countSearchCallsToday();
-  let remainingSearchBudget = Math.max(0, settings.maxSearchCallsPerDay - usedToday);
-  if (remainingSearchBudget <= 0) {
+  let remainingSearchBudget = isManual
+    ? 40
+    : Math.max(0, settings.maxSearchCallsPerDay - usedToday);
+
+  if (!isManual && remainingSearchBudget <= 0) {
     throw new Error(
-      `Daily Serper search cap reached (${usedToday}/${settings.maxSearchCallsPerDay}).`
+      `Daily scheduled Serper search cap reached (${usedToday}/${settings.maxSearchCallsPerDay}).`
     );
   }
 
   isDiscoveryRunning = true;
-  const run = await startRunLog("DISCOVERY");
+  const run = await startRunLog(isManual ? "MANUAL_DISCOVERY" : "DISCOVERY");
 
   const llm = createLlmRegistry();
   const search = new SerperSearchAdapter();
@@ -103,6 +109,123 @@ export async function runDiscovery(
     );
     const maxPages = options.maxPagesOverride ?? settings.maxPagesToFetchPerRun;
 
+    // Source A (0 Serper credits): Hacker News "Who is hiring?" direct CTO/founder email posts.
+    const hnPages = await collectHnDirectEmailJobs({
+      maxJobs: Math.min(8, maxPages),
+      blacklistedCompanies: profile.blacklistedCompanies,
+    });
+
+    for (const page of hnPages) {
+      if (pagesFetched >= maxPages) break;
+      if (await jobUrlExists(page.finalUrl)) continue;
+      pagesFetched += 1;
+
+      let analyzed;
+      try {
+        analyzed = await analyzeAndScoreJob({ llm: llm.fast, page, profile });
+        addUsage(analyzed.usage);
+      } catch (err) {
+        log.warn("HN job analysis failed", { url: page.finalUrl, error: String(err) });
+        continue;
+      }
+
+      const { analysis } = analyzed;
+      if (!analysis.isValidJobPosting || !analysis.companyName || analysis.companyDomain.length < 3) {
+        skippedCount += 1;
+        continue;
+      }
+
+      const blockCheck = await isCompanyBlockedOrCoolingDown(
+        analysis.companyDomain,
+        settings.companyCooldownDays,
+        profile.blacklistedCompanies
+      );
+      const company = await upsertCompany({
+        domain: analysis.companyDomain,
+        name: analysis.companyName,
+        isBlacklisted: blockCheck.reason === "Matches profile employer blacklist",
+      });
+
+      const isQualified =
+        !blockCheck.blocked &&
+        analysis.dealbreakers.length === 0 &&
+        analysis.matchScore >= settings.minMatchScore;
+
+      if (!isQualified) {
+        await createDiscoveredJob({
+          url: page.finalUrl,
+          companyId: company.id,
+          title: analysis.jobTitle,
+          location: analysis.location,
+          isRemote: analysis.isRemote,
+          rawDescription: page.text,
+          techStack: analysis.techStack,
+          painPoints: analysis.painPoints,
+          matchScore: analysis.matchScore,
+          matchReasons: analysis.matchReasons,
+          dealbreakers: blockCheck.blocked
+            ? [...analysis.dealbreakers, blockCheck.reason ?? "Company blocked"]
+            : analysis.dealbreakers,
+          roleCategory: analysis.roleCategory,
+          status: "SKIPPED",
+        });
+        skippedCount += 1;
+        continue;
+      }
+
+      const contactResult = await researchVerifiedContact({
+        llm: llm.fast,
+        search,
+        companyName: company.name,
+        companyDomain: company.domain,
+        jobTitle: analysis.jobTitle,
+        pageEmails: page.emailsFound,
+        maxFollowUpSearches: 0,
+        remainingSearchBudget: 0,
+      });
+      addUsage(contactResult.usage);
+
+      const finalStatus = contactResult.contact ? "ENRICHED" : "MANUAL_APPLY";
+      const jobRow = await createDiscoveredJob({
+        url: page.finalUrl,
+        companyId: company.id,
+        title: analysis.jobTitle,
+        location: analysis.location,
+        isRemote: analysis.isRemote,
+        rawDescription: page.text,
+        techStack: analysis.techStack,
+        painPoints: analysis.painPoints,
+        matchScore: analysis.matchScore,
+        matchReasons: analysis.matchReasons,
+        dealbreakers: analysis.dealbreakers,
+        roleCategory: analysis.roleCategory,
+        status: finalStatus,
+      });
+
+      if (contactResult.contact) {
+        await saveContact({
+          companyId: company.id,
+          jobId: jobRow.id,
+          name: contactResult.contact.name,
+          roleTitle: contactResult.contact.roleTitle,
+          email: contactResult.contact.email,
+          recipientType: contactResult.contact.recipientType,
+          source: contactResult.contact.source,
+          mxVerified: contactResult.contact.mxVerified,
+        });
+        enrichedCount += 1;
+        log.info("HN direct-email match saved", {
+          company: company.name,
+          title: analysis.jobTitle,
+          score: analysis.matchScore,
+          email: contactResult.contact.email,
+        });
+      } else {
+        manualApplyCount += 1;
+      }
+    }
+
+    // Source B: AI-planned European Google Search via Serper.dev.
     const history = await listTopSearchQueries(15);
     const plan = await planSearchQueries({
       llm: llm.fast,

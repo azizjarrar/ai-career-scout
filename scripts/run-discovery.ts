@@ -9,6 +9,7 @@ async function main(): Promise<void> {
   const isSmoke = process.argv.includes("--smoke");
   const summary = await runDiscovery({
     ignorePause: true,
+    isManual: true,
     maxQueriesOverride: isSmoke ? 4 : undefined,
     maxPagesOverride: isSmoke ? 8 : undefined,
   });

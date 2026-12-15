@@ -34,11 +34,15 @@ export async function finishRunLog(
   });
 }
 
+// Counts only scheduled cron DISCOVERY search calls today (manual runs do not consume the daily cap).
 export async function countSearchCallsToday(): Promise<number> {
   const startOfDay = new Date();
   startOfDay.setHours(0, 0, 0, 0);
   const agg = await db.runLog.aggregate({
-    where: { startedAt: { gte: startOfDay } },
+    where: {
+      startedAt: { gte: startOfDay },
+      runType: "DISCOVERY",
+    },
     _sum: { searchCallsUsed: true },
   });
   return agg._sum.searchCallsUsed ?? 0;

@@ -30,6 +30,47 @@ const classificationSchema = z.object({
   recipientType: z.enum(["TECHNICAL", "HR"]),
 });
 
+const HIRING_LOCAL_HINTS = [
+  "career",
+  "jobs",
+  "talent",
+  "recruit",
+  "hiring",
+  "hr",
+  "people",
+  "apply",
+  "team",
+  "cto",
+  "founder",
+  "engineering",
+  "hello",
+  "contact",
+  "info",
+];
+
+function isRelevantEmailForCompany(email: string, companyDomain: string, companyName: string): boolean {
+  const [localPart, emailDomain] = email.toLowerCase().split("@");
+  if (!localPart || !emailDomain) return false;
+
+  // Exact or subdomain match with the company domain.
+  if (emailDomain === companyDomain || emailDomain.endsWith(`.${companyDomain}`)) {
+    return true;
+  }
+
+  // Brand-root match (handles e.g. eqtpartners.com vs eqtgroup.com, or grafana.com vs grafanalabs.com).
+  const companyToken = companyName
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "")
+    .slice(0, 6);
+  const domainRoot = emailDomain.split(".")[0] ?? "";
+  if (companyToken.length >= 4 && (domainRoot.includes(companyToken) || companyToken.includes(domainRoot))) {
+    return true;
+  }
+
+  // Hiring inbox explicitly hosted on a related corporate domain discovered on the company's own site.
+  return HIRING_LOCAL_HINTS.some((hint) => localPart.includes(hint));
+}
+
 async function lookupHunterDomain(domain: string): Promise<CandidateEmailEvidence[]> {
   const apiKey = getEnv().HUNTER_API_KEY;
   if (!apiKey) return [];
@@ -88,15 +129,37 @@ export async function researchVerifiedContact(input: {
     }
   };
 
-  // Priority 1: literal emails found directly on the job posting page.
+  // Priority 1: literal emails found directly on the job posting page (e.g. HN or direct apply post).
   for (const email of input.pageEmails) {
     addEvidence(email, "JOB_PAGE", `Listed directly on job posting for ${input.jobTitle}`);
   }
 
-  // Priority 2: up to maxFollowUpSearches targeted Google queries matching literal @domain emails.
+  // Priority 2 (0 search credits): scan company homepage + EU standard careers/contact/legal pages.
+  if (evidenceMap.size === 0 && domain.includes(".")) {
+    const directPages = [
+      `https://${domain}/careers`,
+      `https://${domain}/jobs`,
+      `https://${domain}/contact`,
+      `https://${domain}/contact-us`,
+      `https://${domain}/impressum`,
+      `https://${domain}/mentions-legales`,
+      `https://${domain}/`,
+    ];
+    const fetched = await Promise.all(directPages.map((u) => fetchCleanPage(u)));
+    for (const page of fetched) {
+      if (!page) continue;
+      for (const email of page.emailsFound) {
+        if (isRelevantEmailForCompany(email, domain, input.companyName)) {
+          addEvidence(email, "GOOGLE_AGENT", `Published on ${page.finalUrl}`);
+        }
+      }
+    }
+  }
+
+  // Priority 3: up to maxFollowUpSearches targeted Google queries matching company hiring emails.
   const followUpQueries = [
     `"@${domain}" (careers OR jobs OR talent OR recruiting OR hr)`,
-    `"@${domain}" (CTO OR "VP Engineering" OR "Head of Engineering" OR founder)`,
+    `"${input.companyName}" ("careers@" OR "jobs@" OR "talent@" OR "recruiting@")`,
   ];
 
   const allowedFollowUps = Math.min(
@@ -115,20 +178,19 @@ export async function researchVerifiedContact(input: {
       for (const hit of hits) {
         const snippetEmails = extractPlausibleEmails(`${hit.title} ${hit.snippet}`);
         for (const email of snippetEmails) {
-          if (email.endsWith(`@${domain}`)) {
+          if (isRelevantEmailForCompany(email, domain, input.companyName)) {
             addEvidence(email, "GOOGLE_AGENT", `${hit.title} — ${hit.snippet}`);
           }
         }
       }
 
-      // If snippets had no direct email, check the top on-domain page once.
       if (evidenceMap.size === 0) {
         const onDomainHit = hits.find((h) => h.url.toLowerCase().includes(domain));
         if (onDomainHit) {
           const page = await fetchCleanPage(onDomainHit.url);
           if (page) {
             for (const email of page.emailsFound) {
-              if (email.endsWith(`@${domain}`)) {
+              if (isRelevantEmailForCompany(email, domain, input.companyName)) {
                 addEvidence(email, "GOOGLE_AGENT", `Found on ${page.finalUrl} (${page.pageTitle})`);
               }
             }
@@ -140,25 +202,7 @@ export async function researchVerifiedContact(input: {
     }
   }
 
-  // Priority 2.5 (zero search credits): check standard company /careers, /contact, /impressum pages.
-  if (evidenceMap.size === 0) {
-    const directPages = [
-      `https://${domain}/careers`,
-      `https://${domain}/contact`,
-      `https://${domain}/impressum`,
-    ];
-    const fetched = await Promise.all(directPages.map((u) => fetchCleanPage(u)));
-    for (const page of fetched) {
-      if (!page) continue;
-      for (const email of page.emailsFound) {
-        if (email.endsWith(`@${domain}`)) {
-          addEvidence(email, "GOOGLE_AGENT", `Published on ${page.finalUrl}`);
-        }
-      }
-    }
-  }
-
-  // Priority 3: optional Hunter.io domain lookup if configured.
+  // Priority 4: optional Hunter.io domain lookup if configured.
   if (evidenceMap.size === 0) {
     const hunterMatches = await lookupHunterDomain(domain);
     for (const match of hunterMatches) {
@@ -192,7 +236,10 @@ export async function researchVerifiedContact(input: {
     {
       systemPrompt: `You classify verified hiring email contacts for a Senior Azure/AI/Security job application.
 CRITICAL: bestEmail MUST be copied verbatim from the provided list — NEVER invent or modify an email.
-Prefer direct hiring manager / CTO / engineering leader emails over generic careers@/jobs@ when both exist.
+Ranking preference:
+1. Direct CTO / VP Eng / Engineering Manager / Founder / Tech Recruiter personal email
+2. Dedicated hiring inbox (careers@, jobs@, talent@, recruiting@, hr@)
+3. General inbox (hello@, contact@, info@) ONLY if no better option exists
 Set recipientType="TECHNICAL" for CTO, VP Eng, Engineering Manager, Founder, or Tech Lead; otherwise "HR".
 Return strict JSON: { "bestEmail", "name", "roleTitle", "recipientType" }`,
       userPrompt: `Company: ${input.companyName} (${domain})\nRole: ${input.jobTitle}\n\nVerified Candidates:\n${listText}`,

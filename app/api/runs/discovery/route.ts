@@ -13,8 +13,9 @@ export async function POST() {
   try {
     const summary = await runDiscovery({
       ignorePause: true,
+      isManual: true,
       maxQueriesOverride: 6,
-      maxPagesOverride: 15,
+      maxPagesOverride: 16,
     });
     return NextResponse.json(summary);
   } catch (err) {

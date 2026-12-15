@@ -22,6 +22,7 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
   const [autoRefresh, setAutoRefresh] = useState(true);
   const [pauseBusy, setPauseBusy] = useState(false);
   const [scoutBusy, setScoutBusy] = useState(false);
+  const [enrichBusy, setEnrichBusy] = useState(false);
   const [draftBusy, setDraftBusy] = useState(false);
   const [sendBusy, setSendBusy] = useState(false);
   const [bannerMessage, setBannerMessage] = useState<string | null>(null);
@@ -40,11 +41,14 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
     }
   }, []);
 
-  const isServerDiscoveryRunning = data.system.activeRuns.some((r) => r.runType === "DISCOVERY");
+  const isServerDiscoveryRunning = data.system.activeRuns.some(
+    (r) => r.runType === "DISCOVERY" || r.runType === "MANUAL_DISCOVERY"
+  );
+  const isServerEnrichRunning = data.system.activeRuns.some((r) => r.runType === "MANUAL_ENRICH");
   const isServerDraftingRunning = data.system.activeRuns.some((r) => r.runType === "DRAFTING");
   const isServerSendingRunning = data.system.activeRuns.some((r) => r.runType === "SENDING");
   const hasAnyActiveRun =
-    data.system.activeRuns.length > 0 || scoutBusy || draftBusy || sendBusy;
+    data.system.activeRuns.length > 0 || scoutBusy || enrichBusy || draftBusy || sendBusy;
 
   useEffect(() => {
     if (!autoRefresh && !hasAnyActiveRun) return;
@@ -81,6 +85,32 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
       setBannerMessage(`Scout error: ${err instanceof Error ? err.message : String(err)}`);
     } finally {
       setScoutBusy(false);
+    }
+  }
+
+  async function triggerEnrichManual() {
+    setEnrichBusy(true);
+    setBannerMessage("Scanning MANUAL_APPLY companies for verified hiring emails...");
+    try {
+      const res = await fetch("/api/runs/enrich", { method: "POST" });
+      const payload = (await res.json()) as {
+        error?: string;
+        checkedCount?: number;
+        newlyEnrichedCount?: number;
+        estimatedCostUsd?: number;
+      };
+      if (!res.ok) {
+        setBannerMessage(`Enrich error: ${payload.error ?? "Failed"}`);
+      } else {
+        setBannerMessage(
+          `Contact scan done: checked ${payload.checkedCount ?? 0} manual jobs · unlocked ${payload.newlyEnrichedCount ?? 0} verified email(s) ($${(payload.estimatedCostUsd ?? 0).toFixed(4)})`
+        );
+      }
+      await refresh();
+    } catch (err) {
+      setBannerMessage(`Enrich error: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      setEnrichBusy(false);
     }
   }
 
@@ -251,6 +281,18 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
           >
             {scoutBusy || isServerDiscoveryRunning ? "Scouting..." : "Run Scout Now"}
           </button>
+          {data.stats.manualApplyJobs > 0 ? (
+            <button
+              type="button"
+              disabled={enrichBusy || isServerEnrichRunning}
+              onClick={() => void triggerEnrichManual()}
+              className="rounded-md border border-rule bg-surface px-3 py-1.5 text-xs font-medium text-ink disabled:opacity-50"
+            >
+              {enrichBusy || isServerEnrichRunning
+                ? "Finding Emails..."
+                : `Find Emails (${data.stats.manualApplyJobs})`}
+            </button>
+          ) : null}
           <button
             type="button"
             disabled={draftBusy || isServerDraftingRunning}
@@ -342,9 +384,9 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
           hint="High-fit without email"
         />
         <StatCard
-          label="Serper Searches"
+          label="Scheduled Searches"
           value={`${data.stats.searchCallsToday}/${data.limits.maxSearchCallsPerDay}`}
-          hint={`${data.stats.totalSearchCalls} total`}
+          hint={`${data.stats.totalSearchCalls} total (manual uncapped)`}
         />
         <StatCard
           label="Total AI Cost"
