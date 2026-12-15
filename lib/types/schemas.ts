@@ -63,6 +63,7 @@ export const jobStatusSchema = z.enum([
   "FOLLOW_UP_PENDING",
   "FOLLOWED_UP",
   "REPLIED",
+  "DONE",
 ]);
 
 export type JobStatus = z.infer<typeof jobStatusSchema>;

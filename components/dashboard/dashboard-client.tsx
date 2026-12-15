@@ -25,6 +25,7 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
   const [enrichBusy, setEnrichBusy] = useState(false);
   const [draftBusy, setDraftBusy] = useState(false);
   const [sendBusy, setSendBusy] = useState(false);
+  const [jobsBusy, setJobsBusy] = useState(false);
   const [bannerMessage, setBannerMessage] = useState<string | null>(null);
   const [busyEmailId, setBusyEmailId] = useState<number | null>(null);
 
@@ -197,6 +198,36 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
       await refresh();
     } finally {
       setBusyEmailId(null);
+    }
+  }
+
+  async function handleMarkJobStatus(jobId: number, status: "DONE" | "MANUAL_APPLY") {
+    setJobsBusy(true);
+    try {
+      await fetch("/api/jobs/status", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mode: "single", jobId, status }),
+      });
+      await refresh();
+    } finally {
+      setJobsBusy(false);
+    }
+  }
+
+  async function handleMarkAllDone(filterStatus: string) {
+    setJobsBusy(true);
+    try {
+      const res = await fetch("/api/jobs/status", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mode: "bulk", filterStatus, status: "DONE" }),
+      });
+      const payload = (await res.json()) as { updatedCount?: number };
+      setBannerMessage(`Marked ${payload.updatedCount ?? 0} job(s) as DONE.`);
+      await refresh();
+    } finally {
+      setJobsBusy(false);
     }
   }
 
@@ -433,7 +464,14 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
           />
         ) : null}
 
-        {tab === "jobs" ? <JobsPanel jobs={data.recentJobs} /> : null}
+        {tab === "jobs" ? (
+          <JobsPanel
+            jobs={data.recentJobs}
+            busy={jobsBusy}
+            onMarkJobStatus={handleMarkJobStatus}
+            onMarkAllDone={handleMarkAllDone}
+          />
+        ) : null}
 
         {tab === "runs" ? (
           <RunsPanel runs={data.recentRuns} queries={data.searchQueries} />

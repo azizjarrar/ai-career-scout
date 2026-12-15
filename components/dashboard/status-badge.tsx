@@ -13,7 +13,9 @@ const TONE_CLASSES: Record<NonNullable<StatusBadgeProps["tone"]>, string> = {
 };
 
 export function toneForStatus(status: string): NonNullable<StatusBadgeProps["tone"]> {
-  if (["COMPLETED", "SENT", "REPLIED", "APPROVED", "ONLINE", "LIVE"].includes(status)) return "ok";
+  if (["COMPLETED", "SENT", "REPLIED", "APPROVED", "ONLINE", "LIVE", "DONE"].includes(status)) {
+    return "ok";
+  }
   if (["PENDING_APPROVAL", "FOLLOW_UP_PENDING", "DRY_RUN", "RUNNING", "PAUSED"].includes(status)) {
     return "warn";
   }
